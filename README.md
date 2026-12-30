@@ -61,7 +61,8 @@ Only `icon-gen` is published to npm. Release notes are drafted by [Release Draft
 | `dependencies`                       | Added manually or by Dependabot             | ⬆️ Dependencies                 | patch   |
 | `skip-changelog`                     | Added to the pull request of `bump-version` | Excluded from the release notes | -       |
 
-- The `breaking` label is added by `!` after the type of the title, or add it manually. A pull request with breaking changes must have it.
+- A pull request with breaking changes must have `!` after the type of the title (e.g. `feat!: xxxx`), which adds the `breaking` label.
+- The labels decided by the branch name or the title are kept in sync. When the title is changed, the labels that no longer match are removed, e.g. `breaking` by changing `feat!: xxxx` to `feat: xxxx`. They are also removed when added manually, so change the title instead. `bug`, `dependencies` and `skip-changelog` are not affected.
 - The tag is created before `version` is updated, so `package.json` at the tag has the previous version.
 - The pull request of `bump-version` is created with `GITHUB_TOKEN`, so the `test` workflow is not triggered by it.
 - Pull requests that change only the examples are also included, because the repository has a single version. Add `skip-changelog` to exclude one.

@@ -70,6 +70,12 @@ template: |
 
   **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_TAG
 
+# Remove the labels of the rules below that no longer match, e.g. `breaking` when the title is
+# changed from `feat!: xxxx` to `feat: xxxx`. Without this, the stale label keeps deciding the
+# category and the version. The labels of the rules below are also removed when added manually,
+# so change the title instead. The other labels (e.g. `bug`, `skip-changelog`) are not affected.
+sync-labels: true
+
 # Label pull requests by the branch name (e.g. `feat/xxxx`) or the title (e.g. `feat: xxxx`).
 # See: https://gist.github.com/joshbuchea/6f47e86d2510bce28f8e7f42ae84c716
 autolabeler:

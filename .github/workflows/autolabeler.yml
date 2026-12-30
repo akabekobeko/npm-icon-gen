@@ -5,7 +5,8 @@ name: Auto Label
 # using the autolabeler section of .github/release-drafter.yml. Since Release
 # Drafter v7 the autolabeler is a separate action from the drafter, so it needs
 # its own workflow.
-# - edited: the title decides the labels, so they are updated when it changes
+# - edited: the title decides the labels, so they are updated when it changes.
+#   `sync-labels` of the configuration removes the labels that no longer match
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
