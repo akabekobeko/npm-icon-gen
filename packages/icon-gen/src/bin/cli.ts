@@ -1,6 +1,6 @@
 import fs from "node:fs";
-import { Command, type OptionValues } from "commander";
-import generateIcon, { type ICONOptions } from "../lib/index.js";
+import { Command, InvalidArgumentError, type OptionValues } from "commander";
+import generateIcon, { type ICONOptions, type IconOverride } from "../lib/index.js";
 
 /** Options of command line interface. */
 type CLIOptions = {
@@ -65,6 +65,10 @@ const parseIconOptions = (opts: OptionValues): ICONOptions => {
     }
   }
 
+  if (opts.override) {
+    results.overrides = opts.override;
+  }
+
   // Generate all with default settings
   if (!(results.ico || results.icns || results.favicon)) {
     results.ico = {};
@@ -90,6 +94,24 @@ const readVersion = (): string => {
  * @returns Size of PNG images.
  */
 const parseSizes = (arg: string): number[] => arg.split(",").map((n) => Number(n));
+
+/**
+ * Parse the override specification, `<Path>:<Sizes>` e.g. `small.svg:16,24,32`.
+ * It is split by the last `:`, so the path can contain `:` e.g. the drive letter of Windows.
+ * @param arg - Argument of command line interface.
+ * @param previous - Overrides parsed so far, the option can be specified more than once.
+ * @returns Overrides of the images.
+ */
+const parseOverride = (arg: string, previous: IconOverride[] = []): IconOverride[] => {
+  const pos = arg.lastIndexOf(":");
+  const src = arg.slice(0, Math.max(pos, 0));
+  const sizes = arg.slice(pos + 1);
+  if (src === "" || !/^\d+(,\d+)*$/.test(sizes)) {
+    throw new InvalidArgumentError('Specify as "<Path>:<Sizes>", e.g. "small.svg:16,24,32".');
+  }
+
+  return previous.concat({ src, sizes: parseSizes(sizes) });
+};
 
 /**
  * Parse the arguments of command line interface.
@@ -123,6 +145,11 @@ export const parseArgv = (argv: string[]): CLIOptions => {
       "PNG size list to structure Favicon ICO file",
       parseSizes,
     )
+    .option(
+      "--override <Path:Sizes>",
+      "Render the images of the sizes from another SVG file, can be specified more than once",
+      parseOverride,
+    )
     .option("--no-favicon-png", "Do not output the Favicon PNG files")
     .option("--no-favicon-ico", "Do not output the Favicon ICO file (favicon.ico)")
     .version(readVersion(), "-v, --version");
@@ -137,6 +164,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --icns --icns-name sample --icns-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name=favicon- --favicon-png-sizes 16,32,128 --favicon-ico-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
+  $ icon-gen -i sample.svg -o ./dist --ico --icns --override small.svg:16,24,32
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen`);

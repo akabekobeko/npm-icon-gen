@@ -116,6 +116,26 @@ await icongen(pngs, "./icons", { report: true, ico: {} });
 - A stream is not supported. Read it into a binary first, e.g. `buffer(stream)` of `node:stream/consumers`.
 - The binary is decoded by [sharp](https://www.npmjs.com/package/sharp) the same as a file. If it comes from an untrusted source, limit the size of the binary before passing it.
 
+### Overrides
+
+The images of the specific sizes can be rendered from another SVG instead of the source, e.g. a simplified design for the small sizes that is hard to see when the large one is scaled down.
+
+```js
+import icongen from "icon-gen";
+
+// 16, 24 and 32 are rendered from small.svg, the others are rendered from large.svg
+await icongen("./large.svg", "./icons", {
+  ico: {},
+  icns: {},
+  overrides: [{ src: "./small.svg", sizes: [16, 24, 32] }],
+});
+```
+
+- `src` is the path or the binary (`Buffer`) of the **SVG file**.
+- It works with any source. For the PNG directory and the PNG binaries, the images of the overridden sizes are not required.
+- The sizes that are not required by the icons to output are ignored.
+- The same size must not be specified more than once.
+
 ## Node API
 
 ### icongen
@@ -173,12 +193,13 @@ const options = {
 }
 ```
 
-| Name    | Type      | Description                                                        |
-| ------- | --------- | ------------------------------------------------------------------ |
-| report  | `Boolean` | Display the process reports. Default is `false`, disable a report. |
-| ico     | `Object`  | Output setting of ICO file.                                        |
-| icns    | `Object`  | Output setting of ICNS file.                                       |
-| favicon | `Object`  | Output setting of Favicon file (PNG and ICO).                      |
+| Name      | Type       | Description                                                                 |
+| --------- | ---------- | --------------------------------------------------------------------------- |
+| report    | `Boolean`  | Display the process reports. Default is `false`, disable a report.          |
+| ico       | `Object`   | Output setting of ICO file.                                                 |
+| icns      | `Object`   | Output setting of ICNS file.                                                |
+| favicon   | `Object`   | Output setting of Favicon file (PNG and ICO).                               |
+| overrides | `Object[]` | Render the images of the specific sizes from another SVG. see: _Overrides_. |
 
 _`ico`, `icns`_
 
@@ -210,6 +231,13 @@ const options = {
 };
 ```
 
+_`overrides`_
+
+| Name  | Type                 | Description                                                                   |
+| ----- | -------------------- | ----------------------------------------------------------------------------- |
+| src   | `String` or `Buffer` | Path or binary of the **SVG file** to render the images of `sizes`.           |
+| sizes | `Number[]`           | Sizes of the images to override. The sizes that are not required are ignored. |
+
 ## CLI
 
 ```
@@ -232,6 +260,7 @@ Options:
   --favicon-name <Name>        prefix of the PNG file. Start with the alphabet, can use "-" and "_"
   --favicon-png-sizes [Sizes]  Sizes of the Favicon PNG files
   --favicon-ico-sizes [Sizes]  PNG size list to structure Favicon ICO file
+  --override <Path:Sizes>      Render the images of the sizes from another SVG file, can be specified more than once
   --no-favicon-png             Do not output the Favicon PNG files
   --no-favicon-ico             Do not output the Favicon ICO file (favicon.ico)
   -v, --version                output the version number
@@ -245,6 +274,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --icns --icns-name sample --icns-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name=favicon-  --favicon-png-sizes 16,32,128 --favicon-ico-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
+  $ icon-gen -i sample.svg -o ./dist --ico --icns --override small.svg:16,24,32
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen

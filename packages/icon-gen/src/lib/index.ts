@@ -19,6 +19,14 @@ import generatePNG, { type ImageInfo } from "./png.js";
  */
 export type IconSource = string | Uint8Array | Uint8Array[];
 
+/** Override of the images of the specific sizes. */
+export type IconOverride = {
+  /** Path or binary of the SVG file to render the images of `sizes`. */
+  src: string | Uint8Array;
+  /** Sizes of the images to override. The sizes that are not required by the icons are ignored. */
+  sizes: number[];
+};
+
 /** Options of icon generation. */
 export type ICONOptions = {
   /** Output setting of ICO file. */
@@ -50,6 +58,12 @@ export type ICONOptions = {
     /** `false` to not output the ICO file (`favicon.ico`). Default is `true`. */
     ico?: boolean;
   };
+
+  /**
+   * Render the images of the specific sizes from another SVG instead of `src`.
+   * e.g. A simplified design for the small sizes. The same size must not be specified more than once.
+   */
+  overrides?: IconOverride[];
 
   /** `true` to display the processing status of the tool to `stdout`. */
   report: boolean;
@@ -157,31 +171,24 @@ const generate = async (
 };
 
 /**
- * Generate an icon from PNG file.
- * @param src - Path of the PNG files directory.
- * @param dir - Path of the output files directory.
- * @param options - Options.
+ * Read the images from the PNG files directory.
+ * @param pngDirPath - Absolute path of the PNG files directory.
+ * @param sizes - Sizes of the required images.
+ * @param dir - Path of the output files directory, only for the report.
  * @param logger - Logger.
- * @returns Path of output files.
+ * @returns Information of the images.
  */
-const generateIconFromPNG = (
-  src: string,
+const readImagesFromPNG = (
+  pngDirPath: string,
+  sizes: number[],
   dir: string,
-  options: ICONOptions,
   logger: Logger,
-): Promise<string[]> => {
-  const pngDirPath = path.resolve(src);
-  const destDirPath = path.resolve(dir);
+): ImageInfo[] => {
   logger.log("Icon generator from PNG:");
   logger.log(`  src: ${pngDirPath}`);
-  logger.log(`  dir: ${destDirPath}`);
+  logger.log(`  dir: ${dir}`);
 
-  const images = getRequiredPNGImageSizes(options)
-    .map((size) => path.join(pngDirPath, `${size}.png`))
-    .map((filePath) => {
-      const size = Number(path.basename(filePath, ".png"));
-      return { source: filePath, size };
-    });
+  const images = sizes.map((size) => ({ source: path.join(pngDirPath, `${size}.png`), size }));
 
   let notExistsFile = null;
   images.some((image) => {
@@ -198,27 +205,27 @@ const generateIconFromPNG = (
     throw new Error(`"${notExistsFile}" does not exist.`);
   }
 
-  return generate(images, dir, options, logger);
+  return images;
 };
 
 /**
- * Generate an icon from the binaries of the PNG files.
+ * Read the images from the binaries of the PNG files.
  * Unlike the PNG files directory, there is no file name, so the format and the size are verified by the content.
  * @param src - Binaries of the PNG files.
- * @param dir - Path of the output files directory.
- * @param options - Options.
+ * @param sizes - Sizes of the required images.
+ * @param dir - Path of the output files directory, only for the report.
  * @param logger - Logger.
- * @returns Path of output files.
+ * @returns Information of the images.
  */
-const generateIconFromPNGBinaries = async (
+const readImagesFromPNGBinaries = async (
   src: Uint8Array[],
+  sizes: number[],
   dir: string,
-  options: ICONOptions,
   logger: Logger,
-): Promise<string[]> => {
+): Promise<ImageInfo[]> => {
   logger.log("Icon generator from PNG:");
   logger.log(`  src: ${src.length} binaries`);
-  logger.log(`  dir: ${path.resolve(dir)}`);
+  logger.log(`  dir: ${dir}`);
 
   const images = new Map<number, ImageInfo>();
   for (const [index, source] of src.entries()) {
@@ -243,7 +250,7 @@ const generateIconFromPNGBinaries = async (
   }
 
   const targets: ImageInfo[] = [];
-  for (const size of getRequiredPNGImageSizes(options)) {
+  for (const size of sizes) {
     const image = images.get(size);
     if (!image) {
       throw new Error(`PNG image of ${size}x${size} is required.`);
@@ -252,42 +259,142 @@ const generateIconFromPNGBinaries = async (
     targets.push(image);
   }
 
-  return generate(targets, dir, options, logger);
+  return targets;
+};
+
+/** Override whose SVG has been read. */
+type LoadedOverride = {
+  /** Path of the SVG file for the report, `undefined` if the source is a binary. */
+  filePath?: string;
+  /** Binary of the SVG file. */
+  svg: Uint8Array;
 };
 
 /**
- * Generate an icon from SVG.
- * The PNG images are rendered in memory, no temporary file is written.
- * @param src - Path or binary of the SVG file.
- * @param dir - Path of the output files directory.
- * @param options - Options from command line.
- * @param logger - Logger.
- * @returns Path of generated files.
+ * Verify that the binary is a SVG.
+ * @param svg - Binary to verify.
+ * @param message - Error message when the binary is not a SVG.
  */
-const generateIconFromSVG = async (
-  src: string | Uint8Array,
-  dir: string,
-  options: ICONOptions,
-  logger: Logger,
-): Promise<string[]> => {
-  const isFile = typeof src === "string";
-  const destDirPath = path.resolve(dir);
-  logger.log("Icon generator from SVG:");
-  logger.log(`  src: ${isFile ? path.resolve(src) : "binary"}`);
-  logger.log(`  dir: ${destDirPath}`);
+const verifySVG = async (svg: Uint8Array, message: string): Promise<void> => {
+  const { format } = await sharp(svg).metadata();
+  if (format !== "svg") {
+    throw new Error(message);
+  }
+};
 
-  if (!isFile) {
+/**
+ * Render the images from SVG.
+ * The PNG images are rendered in memory, no temporary file is written.
+ * @param filePath - Absolute path of the SVG file, `undefined` if the source is a binary.
+ * @param svg - Binary of the SVG file.
+ * @param sizes - Sizes of the required images.
+ * @param dir - Path of the output files directory, only for the report.
+ * @param logger - Logger.
+ * @returns Information of the images.
+ */
+const readImagesFromSVG = async (
+  filePath: string | undefined,
+  svg: Uint8Array,
+  sizes: number[],
+  dir: string,
+  logger: Logger,
+): Promise<ImageInfo[]> => {
+  logger.log("Icon generator from SVG:");
+  logger.log(`  src: ${filePath ?? "binary"}`);
+  logger.log(`  dir: ${dir}`);
+
+  if (filePath === undefined) {
     // A file is not restricted to keep the compatibility, but a binary has no file name to tell the format.
     // Restricting it to SVG also prevents the unintended decoders from processing an untrusted binary.
-    const { format } = await sharp(src).metadata();
-    if (format !== "svg") {
-      throw new Error("Input binary is not a SVG. Specify the PNG binaries as an array.");
-    }
+    await verifySVG(svg, "Input binary is not a SVG. Specify the PNG binaries as an array.");
   }
 
-  const svg = isFile ? fs.readFileSync(path.resolve(src)) : src;
-  const images = await generatePNG(svg, getRequiredPNGImageSizes(options), logger);
-  return generate(images, destDirPath, options, logger);
+  return generatePNG(svg, sizes, logger);
+};
+
+/**
+ * Verify the options of the overrides and read their SVG files.
+ * It is synchronous, so that a mistake of the options is found before any image is read,
+ * and the files are read with the current directory at the time of the call.
+ * A file is read with the same path as the one checked, not with the normalized one,
+ * because `..` after a symbolic link indicates a different file when it is normalized.
+ * @param overrides - Overrides of the images.
+ * @returns Loaded overrides, and index of the override for an each size.
+ */
+const loadOverrides = (
+  overrides: IconOverride[],
+): { loaded: LoadedOverride[]; indexes: Map<number, number> } => {
+  if (!Array.isArray(overrides)) {
+    throw new TypeError("`overrides` must be an array.");
+  }
+
+  const loaded: LoadedOverride[] = [];
+  const indexes = new Map<number, number>();
+  for (const [index, override] of overrides.entries()) {
+    const src = override?.src;
+    if (!(typeof src === "string" || src instanceof Uint8Array)) {
+      throw new TypeError(`\`src\` of override [${index}] must be a path or a binary of SVG.`);
+    }
+
+    if (typeof src === "string" && !(fs.existsSync(src) && fs.statSync(src).isFile())) {
+      throw new Error(`\`src\` of override [${index}] is not found.`);
+    }
+
+    const { sizes } = override;
+    if (!(Array.isArray(sizes) && 0 < sizes.length)) {
+      throw new TypeError(`\`sizes\` of override [${index}] must be a non-empty array.`);
+    }
+
+    for (const size of sizes) {
+      if (!(Number.isInteger(size) && 0 < size)) {
+        throw new TypeError(`\`sizes\` of override [${index}] must be positive integers.`);
+      }
+
+      if (indexes.has(size)) {
+        throw new Error(`The size ${size} of override [${index}] is specified more than once.`);
+      }
+
+      indexes.set(size, index);
+    }
+
+    loaded.push(
+      typeof src === "string"
+        ? { filePath: path.resolve(src), svg: fs.readFileSync(src) }
+        : { svg: src },
+    );
+  }
+
+  return { loaded, indexes };
+};
+
+/**
+ * Render the images of the overrides.
+ * @param overrides - Loaded overrides.
+ * @param indexes - Index of the override for an each size.
+ * @param sizes - Sizes of the images required by the icons.
+ * @param logger - Logger.
+ * @returns Information of the images.
+ */
+const readImagesFromOverrides = async (
+  overrides: LoadedOverride[],
+  indexes: Map<number, number>,
+  sizes: number[],
+  logger: Logger,
+): Promise<ImageInfo[]> => {
+  const images: ImageInfo[] = [];
+  for (const [index, override] of overrides.entries()) {
+    // The sizes that are not required are ignored, because they depend on the icons to output
+    const targets = sizes.filter((size) => indexes.get(size) === index);
+    if (targets.length === 0) {
+      continue;
+    }
+
+    logger.log(`Override [${index}]:`);
+    logger.log(`  src: ${override.filePath ?? "binary"}`);
+    images.push(...(await generatePNG(override.svg, targets, logger)));
+  }
+
+  return images;
 };
 
 /**
@@ -327,16 +434,40 @@ const generateIcon = async (
     throw new Error("Both PNG and ICO of Favicon are disabled. Omit `favicon` to not output it.");
   }
 
+  // The relative paths are resolved and the SVG files are read before the first `await`.
+  // After that, the caller may have changed the current directory while the promise is pending.
+  const dir = path.resolve(dest);
   const logger = new Logger(options.report);
+  const overrides = loadOverrides(options.overrides ?? []);
+  const srcPath = typeof src === "string" ? path.resolve(src) : undefined;
+  const isSVG = isBinary || (typeof src === "string" && !fs.statSync(src).isDirectory());
+  const svg = typeof src === "string" && isSVG ? fs.readFileSync(src) : src;
+
+  // All the overrides must be SVG even if their sizes are not required, unlike the source,
+  // a file is also restricted because there is no compatibility to keep
+  for (const [index, override] of overrides.loaded.entries()) {
+    await verifySVG(override.svg, `\`src\` of override [${index}] is not a SVG.`);
+  }
+
+  // The images of the overridden sizes are not required for the source
+  const sizes = getRequiredPNGImageSizes(options);
+  const srcSizes = sizes.filter((size) => !overrides.indexes.has(size));
+
+  let images: ImageInfo[];
   if (Array.isArray(src)) {
-    return generateIconFromPNGBinaries(src, dest, options, logger);
+    images = await readImagesFromPNGBinaries(src, srcSizes, dir, logger);
+  } else if (isSVG) {
+    images = await readImagesFromSVG(srcPath, svg as Uint8Array, srcSizes, dir, logger);
+  } else {
+    images = readImagesFromPNG(srcPath as string, srcSizes, dir, logger);
   }
 
-  if (isBinary || !fs.statSync(src).isDirectory()) {
-    return generateIconFromSVG(src, dest, options, logger);
-  }
+  images.push(
+    ...(await readImagesFromOverrides(overrides.loaded, overrides.indexes, sizes, logger)),
+  );
+  images.sort((a, b) => a.size - b.size);
 
-  return generateIconFromPNG(src, dest, options, logger);
+  return generate(images, dir, options, logger);
 };
 
 export default generateIcon;
