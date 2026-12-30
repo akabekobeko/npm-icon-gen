@@ -28,7 +28,7 @@ const deleteFiles = (paths: string[]) => {
 test("generateFavicon", () => {
   const images = REQUIRED_IMAGE_SIZES.map((size) => {
     const filePath = path.join("./examples/data", `${size}.png`);
-    return { size, filePath };
+    return { size, source: filePath };
   });
 
   return generateFavicon(images, "./examples/data", new Logger(), {
@@ -44,7 +44,7 @@ test("generateFavicon", () => {
 test("generatePNG", () => {
   const images = REQUIRED_PNG_SIZES.map((size) => {
     const filePath = path.join("./examples/data", `${size}.png`);
-    return { size, filePath };
+    return { size, source: filePath };
   });
 
   return generatePNG(images, "./examples/data", "favicon-", REQUIRED_PNG_SIZES, new Logger()).then(

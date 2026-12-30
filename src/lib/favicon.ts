@@ -32,7 +32,8 @@ const ICO_FILE_NAME = "favicon";
 const PNG_FILE_NAME_PREFIX = "favicon-";
 
 /**
- * Copy to image.
+ * Write the image to the PNG file.
+ * The image in memory is written as it is, the image file is copied.
  * @param image - Image information.
  * @param dir - Output destination The path of directory.
  * @param prefix - Prefix of an output PNG files. Start with the alphabet, can use `-` and `_`. This option is for PNG. The name of the ICO file is always `favicon.ico`.
@@ -46,11 +47,20 @@ const copyImage = (
   logger: Logger,
 ): Promise<string> =>
   new Promise((resolve, reject) => {
-    const reader = fs.createReadStream(image.filePath).on("error", (err) => {
+    const dest = path.join(dir, `${prefix}${image.size}.png`);
+    const { source } = image;
+    if (typeof source !== "string") {
+      fs.promises.writeFile(dest, source).then(() => {
+        logger.log(`  Create: ${dest}`);
+        resolve(dest);
+      }, reject);
+      return;
+    }
+
+    const reader = fs.createReadStream(source).on("error", (err) => {
       reject(err);
     });
 
-    const dest = path.join(dir, `${prefix}${image.size}.png`);
     const writer = fs
       .createWriteStream(dest)
       .on("error", (err) => {

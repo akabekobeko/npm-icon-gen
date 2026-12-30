@@ -9,19 +9,22 @@ import Logger from "./logger.js";
 import generatePNG, { filterImagesBySizes, readPNG } from "./png.js";
 import { createTempDir, removeTempDir, SAMPLE_DIR } from "./testUtils.js";
 
-test("generatePNG", () => {
-  const dir = fs.mkdtempSync("icon-gen-");
+test("generatePNG: SVG is rendered to the PNG images in memory", async () => {
+  const svg = fs.readFileSync(path.join(SAMPLE_DIR, "sample.svg"));
+  const results = await generatePNG(svg, [16, 48], new Logger());
+  expect(results.map((result) => result.size)).toEqual([16, 48]);
 
-  return generatePNG("./examples/data/sample.svg", dir, [16], new Logger())
-    .then((results) => {
-      expect(results[0]?.size).toBe(16);
-    })
-    .catch((err) => {
-      console.error(err);
-    })
-    .finally(() => {
-      fs.rmSync(dir, { recursive: true, force: true });
+  for (const { size, source } of results) {
+    expect(source).toBeInstanceOf(Uint8Array);
+
+    const { format, width, height, hasAlpha } = await sharp(source).metadata();
+    expect({ format, width, height, hasAlpha }).toEqual({
+      format: "png",
+      width: size,
+      height: size,
+      hasAlpha: true,
     });
+  }
 });
 
 // Test data
@@ -29,7 +32,7 @@ const targets = ICO_SIZES.concat(ICNS_SIZES)
   .concat(FAV_SIZES)
   .filter((value, index, array) => array.indexOf(value) === index)
   .sort((a, b) => a - b)
-  .map((size) => ({ size, filePath: "" }));
+  .map((size) => ({ size, source: "" }));
 
 test("filterImagesBySizes: ICO", () => {
   const sizes = filterImagesBySizes(targets, ICO_SIZES);
