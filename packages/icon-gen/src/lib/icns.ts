@@ -57,7 +57,12 @@ const DEFAULT_FILE_NAME = "app";
 const FILE_EXTENSION = ".icns";
 
 /**
- * Information of the images, Mac OS 8.x (il32, is32, l8mk, s8mk) is unsupported.
+ * Identifier of the ARGB format, in ASCII "ARGB".
+ */
+const ARGB_ID = "ARGB";
+
+/**
+ * Information of the images.
  * If icp4, icp5, icp6 is present, Icon will not be supported because it can not be set as Folder of Finder.
  */
 const ICON_INFOS: IconInfo[] = [
@@ -73,7 +78,11 @@ const ICON_INFOS: IconInfo[] = [
   { type: "ic13", size: 256 },
   { type: "ic14", size: 512 },
 
-  // Mac OS 8.5
+  // ARGB, `iconutil` of the current macOS outputs these for 16px and 32px instead of the ones for Mac OS 8.5
+  { type: "ic04", size: 16 },
+  { type: "ic05", size: 32 },
+
+  // Mac OS 8.5, kept for the compatibility
   { type: "is32", mask: "s8mk", size: 16 },
   { type: "il32", mask: "l8mk", size: 32 },
 ];
@@ -163,6 +172,39 @@ const createIconBlockData = (type: string, image: Uint8Array): Buffer => {
 };
 
 /**
+ * Create an icon block of the ARGB format.
+ * The body is the identifier "ARGB" followed by the A, R, G and B channels, each compressed by ICNS RLE.
+ * @param type - Type of the icon.
+ * @param source - Source of a PNG image.
+ * @returns Binary of icon block.
+ * @see https://en.wikipedia.org/wiki/Apple_Icon_Image_format
+ */
+const createIconBlockARGB = async (type: string, source: ImageSource): Promise<Buffer> => {
+  const png = await readPNG(source);
+  const a = [];
+  const r = [];
+  const g = [];
+  const b = [];
+
+  for (let i = 0, max = png.data.length; i < max; i += 4) {
+    r.push(png.data.readUInt8(i));
+    g.push(png.data.readUInt8(i + 1));
+    b.push(png.data.readUInt8(i + 2));
+    a.push(png.data.readUInt8(i + 3));
+  }
+
+  const body = Buffer.concat([
+    Buffer.from(ARGB_ID, "ascii"),
+    Buffer.from(packICNS(a)),
+    Buffer.from(packICNS(r)),
+    Buffer.from(packICNS(g)),
+    Buffer.from(packICNS(b)),
+  ]);
+
+  return createIconBlockData(type, body);
+};
+
+/**
  * Create an icon blocks (Color and mask) for PackBits.
  * @param type - Type of the icon in color block.
  * @param mask - Type of the icon in mask block.
@@ -189,6 +231,10 @@ const createIconBlockPackBits = async (
  */
 const createIconBlock = async (info: IconInfo, source: ImageSource): Promise<Buffer> => {
   switch (info.type) {
+    case "ic04":
+    case "ic05":
+      return createIconBlockARGB(info.type, source);
+
     case "is32":
     case "il32":
       return createIconBlockPackBits(info.type, info.mask || "", source);
