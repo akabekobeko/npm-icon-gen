@@ -1,7 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import generateFavicon, { REQUIRED_IMAGE_SIZES as FAV_SIZES } from "./favicon.js";
+import generateFavicon, {
+  REQUIRED_ICO_SIZES as FAV_ICO_SIZES,
+  REQUIRED_PNG_SIZES as FAV_PNG_SIZES,
+  REQUIRED_IMAGE_SIZES as FAV_SIZES,
+} from "./favicon.js";
 import generateICNS, { REQUIRED_IMAGE_SIZES as ICNS_SIZES } from "./icns.js";
 import generateICO, { REQUIRED_IMAGE_SIZES as ICO_SIZES } from "./ico.js";
 import Logger from "./logger.js";
@@ -85,12 +89,11 @@ const getRequiredPNGImageSizes = (options: ICONOptions) => {
   }
 
   if (options.favicon) {
-    if (options.favicon.pngSizes) {
-      // Favicon PNG generates the specified size as it is
-      sizes = sizes.concat(options.favicon.pngSizes);
-    } else {
-      sizes = sizes.concat(FAV_SIZES);
-    }
+    // Favicon generates the specified sizes as they are, the empty is the default the same as `generateFavicon`.
+    // Both PNG and ICO are always output, so the sizes of ICO are required even if only the sizes of PNG are specified.
+    const { pngSizes, icoSizes } = options.favicon;
+    sizes = sizes.concat(pngSizes && 0 < pngSizes.length ? pngSizes : FAV_PNG_SIZES);
+    sizes = sizes.concat(icoSizes && 0 < icoSizes.length ? icoSizes : FAV_ICO_SIZES);
   }
 
   // 'all' mode

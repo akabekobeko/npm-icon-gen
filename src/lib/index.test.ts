@@ -226,3 +226,47 @@ test("generateIcon: input type is invalid", async () => {
     );
   }
 });
+
+/**
+ * Read the sizes of the images in the ICO file.
+ * @param filePath - Path of the ICO file.
+ * @returns Sizes of the images.
+ */
+const readICOSizes = (filePath: string) => {
+  const ico = fs.readFileSync(filePath);
+  return Array.from({ length: ico.readUInt16LE(4) }, (_, index) => ico.readUInt8(6 + 16 * index));
+};
+
+test("generateIcon: favicon, sizes of ICO are required even if only the sizes of PNG are specified", async () => {
+  // The default sizes of ICO
+  const favicon = { pngSizes: [32] };
+  await expect(generateIcon(readSamplePNGs([32]), dir, { report: false, favicon })).rejects.toThrow(
+    "PNG image of 16x16 is required.",
+  );
+
+  await generateIcon(readSamplePNGs([16, 24, 32, 48, 64]), dir, { report: false, favicon });
+  expect(fs.readdirSync(dir).sort()).toEqual(["favicon-32.png", "favicon.ico"]);
+  expect(readICOSizes(path.join(dir, "favicon.ico"))).toEqual([16, 24, 32, 48, 64]);
+});
+
+test.each<[string, () => string | Uint8Array | Uint8Array[]]>([
+  ["PNG directory", () => SAMPLE_DIR],
+  ["PNG binaries", () => readSamplePNGs([16, 32, 128])],
+  ["SVG file", () => path.join(SAMPLE_DIR, "sample.svg")],
+])(
+  "generateIcon: favicon from %s, specified sizes of PNG and ICO are output",
+  async (_name, src) => {
+    // 128 is not included in the default sizes of ICO, 16 is not included in the sizes of PNG
+    const favicon = { pngSizes: [32], icoSizes: [16, 32, 128] };
+    await generateIcon(src(), dir, { report: false, favicon });
+
+    expect(fs.readdirSync(dir).sort()).toEqual(["favicon-32.png", "favicon.ico"]);
+    expect(readICOSizes(path.join(dir, "favicon.ico"))).toEqual([16, 32, 128]);
+  },
+);
+
+test("generateIcon: favicon, sizes of ICO are output even if only they are specified", async () => {
+  const favicon = { icoSizes: [128, 256] };
+  await generateIcon(SAMPLE_DIR, dir, { report: false, favicon });
+  expect(readICOSizes(path.join(dir, "favicon.ico"))).toEqual([128, 0]);
+});
