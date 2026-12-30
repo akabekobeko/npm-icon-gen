@@ -1,7 +1,7 @@
 import fs from "node:fs";
-import path from "node:path";
 import generateICO from "./ico.js";
 import type Logger from "./logger.js";
+import { writeOutputFile } from "./output.js";
 import { filterImagesBySizes, type ImageInfo } from "./png.js";
 
 /** Options ot generate ICO file. */
@@ -16,6 +16,8 @@ export type FavOptions = {
   png?: boolean;
   /** `false` to not output the ICO file. Default is `true`. */
   ico?: boolean;
+  /** `true` to add the hash of the content to the names of the output files. */
+  hash?: boolean;
 };
 
 /** Sizes required for the PNG files. */
@@ -35,48 +37,32 @@ const ICO_FILE_NAME = "favicon";
 /** Prefix of PNG file names. */
 const PNG_FILE_NAME_PREFIX = "favicon-";
 
+/** File extension of PNG file. */
+const PNG_FILE_EXTENSION = ".png";
+
 /**
  * Write the image to the PNG file.
- * The image in memory is written as it is, the image file is copied.
+ * The image is written as it is, without re-encoding.
  * @param image - Image information.
  * @param dir - Output destination The path of directory.
  * @param prefix - Prefix of an output PNG files. Start with the alphabet, can use `-` and `_`. This option is for PNG. The name of the ICO file is always `favicon.ico`.
  * @param logger - Logger.
+ * @param hash - `true` to add the hash of the content to the name of the file.
  * @returns Path of generated PNG file.
  */
-const copyImage = (
+const copyImage = async (
   image: ImageInfo,
   dir: string,
   prefix: string,
   logger: Logger,
-): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const dest = path.join(dir, `${prefix}${image.size}.png`);
-    const { source } = image;
-    if (typeof source !== "string") {
-      fs.promises.writeFile(dest, source).then(() => {
-        logger.log(`  Create: ${dest}`);
-        resolve(dest);
-      }, reject);
-      return;
-    }
-
-    const reader = fs.createReadStream(source).on("error", (err) => {
-      reject(err);
-    });
-
-    const writer = fs
-      .createWriteStream(dest)
-      .on("error", (err) => {
-        reject(err);
-      })
-      .on("close", () => {
-        logger.log(`  Create: ${dest}`);
-        resolve(dest);
-      });
-
-    reader.pipe(writer);
-  });
+  hash?: boolean,
+): Promise<string> => {
+  const { source } = image;
+  const data = typeof source === "string" ? await fs.promises.readFile(source) : source;
+  const dest = await writeOutputFile(dir, `${prefix}${image.size}`, PNG_FILE_EXTENSION, data, hash);
+  logger.log(`  Create: ${dest}`);
+  return dest;
+};
 
 /**
  * Generate the FAVICON PNG file from the PNG images.
@@ -85,6 +71,7 @@ const copyImage = (
  * @param prefix - Prefix of an output PNG files. Start with the alphabet, can use `-` and `_`. This option is for PNG. The name of the ICO file is always `favicon.ico`.
  * @param sizes - Size structure of PNG files to output.
  * @param logger - Logger.
+ * @param hash - `true` to add the hash of the content to the names of the files.
  * @returns Path of the generated files.
  */
 export const generatePNG = async (
@@ -93,13 +80,14 @@ export const generatePNG = async (
   prefix: string,
   sizes: number[],
   logger: Logger,
+  hash?: boolean,
 ): Promise<string[]> => {
   logger.log("Favicon:");
 
   const targets = filterImagesBySizes(images, sizes);
   const results = [];
   for (const image of targets) {
-    results.push(await copyImage(image, dir, prefix, logger));
+    results.push(await copyImage(image, dir, prefix, logger, hash));
   }
 
   return results;
@@ -130,7 +118,7 @@ const generateFavicon = async (
 
   const results: string[] = [];
   if (options.png !== false) {
-    results.push(...(await generatePNG(images, dir, opt.name, opt.pngSizes, logger)));
+    results.push(...(await generatePNG(images, dir, opt.name, opt.pngSizes, logger, options.hash)));
   }
 
   if (options.ico !== false) {
@@ -138,6 +126,7 @@ const generateFavicon = async (
       await generateICO(filterImagesBySizes(images, opt.icoSizes), dir, logger, {
         name: ICO_FILE_NAME,
         sizes: opt.icoSizes,
+        hash: options.hash,
       }),
     );
   }

@@ -1,6 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import type Logger from "./logger.js";
+import { writeOutputFile } from "./output.js";
 import { filterImagesBySizes, type ImageInfo, type RawImage, readPNG } from "./png.js";
 
 /** Options of `generateICO`. */
@@ -9,6 +8,8 @@ export type ICOOptions = {
   name?: string;
   /** Structure of an image sizes. */
   sizes?: number[];
+  /** `true` to add the hash of the content to the name of an output file. */
+  hash?: boolean;
 };
 
 /** Sizes required for the ICO file. */
@@ -198,63 +199,46 @@ const readPNGs = (images: ImageInfo[], sizes: number[]): Promise<RawImage[]> => 
 };
 
 /**
- * Write ICO directory information to the stream.
+ * Create ICO directory information.
  * @param pngs - PNG data.
- * @param stream - Stream to write.
+ * @returns Directories of the images.
  */
-const writeDirectories = (pngs: RawImage[], stream: fs.WriteStream) => {
+const createDirectories = (pngs: RawImage[]): Buffer[] => {
   let offset = FILE_HEADER_SIZE + ICO_DIRECTORY_SIZE * pngs.length;
-  for (const png of pngs) {
+  return pngs.map((png) => {
     const directory = createDirectory(png, offset);
-    stream.write(directory, "binary");
     offset += getImageSize(png);
-  }
-};
-
-/**
- * Write PNG data to the stream.
- * @param pngs - PNG data.
- * @param stream - Stream to write.
- */
-const writePNGs = (pngs: RawImage[], stream: fs.WriteStream) => {
-  for (const png of pngs) {
-    const header = createBitmapInfoHeader(png, BI_RGB);
-    stream.write(header, "binary");
-
-    const dib = convertPNGtoDIB(png.data, png.width, png.height, BPP_ALPHA);
-    stream.write(dib, "binary");
-
-    const mask = createMask(png.data, png.width, png.height);
-    stream.write(mask, "binary");
-  }
-};
-
-/**
- * Create an ICO file.
- * @param pngs - Information of PNG images.
- * @param filePath - The path of the output destination file.
- * @returns Asynchronous task.
- */
-const createIconFile = (pngs: RawImage[], filePath: string): Promise<void> => {
-  return new Promise((resolve, reject) => {
-    if (pngs.length === 0) {
-      return reject(new Error("There was no PNG file matching the specified size."));
-    }
-
-    const stream = fs.createWriteStream(filePath);
-    // https://stackoverflow.com/questions/12906694/fs-createwritestream-does-not-immediately-create-file
-    stream.on("ready", () => {
-      stream.write(createFileHeader(pngs.length), "binary");
-      writeDirectories(pngs, stream);
-      writePNGs(pngs, stream);
-      stream.end();
-    });
-
-    stream.on("error", (err) => reject(err));
-
-    // https://stackoverflow.com/questions/46752428/do-i-need-await-fs-createwritestream-in-pipe-method-in-node
-    stream.on("finish", () => resolve());
+    return directory;
   });
+};
+
+/**
+ * Create the image data of ICO.
+ * @param pngs - PNG data.
+ * @returns Header, DIB and mask of the images.
+ */
+const createImages = (pngs: RawImage[]): Buffer[] =>
+  pngs.flatMap((png) => [
+    createBitmapInfoHeader(png, BI_RGB),
+    convertPNGtoDIB(png.data, png.width, png.height, BPP_ALPHA),
+    createMask(png.data, png.width, png.height),
+  ]);
+
+/**
+ * Create the binary of an ICO file.
+ * @param pngs - Information of PNG images.
+ * @returns Binary of the file.
+ */
+const createIconFile = (pngs: RawImage[]): Buffer => {
+  if (pngs.length === 0) {
+    throw new Error("There was no PNG file matching the specified size.");
+  }
+
+  return Buffer.concat([
+    createFileHeader(pngs.length),
+    ...createDirectories(pngs),
+    ...createImages(pngs),
+  ]);
 };
 
 /**
@@ -278,15 +262,9 @@ const generateICO = async (
     sizes: options.sizes && 0 < options.sizes.length ? options.sizes : REQUIRED_IMAGE_SIZES,
   };
 
-  const dest = path.join(dir, opt.name + FILE_EXTENSION);
-  try {
-    const pngs = await readPNGs(images, opt.sizes);
-    await createIconFile(pngs, dest);
-  } catch (err) {
-    // The file may not exist yet when reading the PNG files fails
-    fs.rmSync(dest, { force: true });
-    throw err;
-  }
+  const pngs = await readPNGs(images, opt.sizes);
+  const data = createIconFile(pngs);
+  const dest = await writeOutputFile(dir, opt.name, FILE_EXTENSION, data, options.hash);
 
   logger.log(`  Create: ${dest}`);
   return dest;
