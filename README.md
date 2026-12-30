@@ -30,7 +30,7 @@ SVG and PNG are automatically selected from the `input` path. If the path indica
 
 ### SVG
 
-SVG files are rendering to PNG file in [sharp](https://www.npmjs.com/package/sharp). Rendering files is output to a temporary directory of the each OS.
+SVG files are rendering to PNG in [sharp](https://www.npmjs.com/package/sharp). Rendering is done in memory, no temporary file is written.
 
 ```js
 import icongen from "icon-gen";
@@ -94,6 +94,28 @@ Required PNG files is below. Favicon outputs both the ICO and PNG files (see: [a
 
 To make it a special size configuration, please specify with `ico`,`icns` and `favicon` options.
 
+### Buffer
+
+If the source is already in memory, it can be specified as `Buffer` (`Uint8Array`) instead of the path. The source is not written to a file.
+
+```js
+import icongen from "icon-gen";
+
+// SVG: Binary of the SVG file
+const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" ...>');
+await icongen(svg, "./icons", { report: true });
+
+// PNG: Array of binaries of the PNG files
+const pngs = [png16, png24, png32, png48, png64, png128, png256];
+await icongen(pngs, "./icons", { report: true, ico: {} });
+```
+
+- A single binary must be **SVG**. The other formats are rejected.
+- An array is a set of **PNG** instead of the directory. The size is detected from the content of each image, so the order does not matter. The image must be a square, the sizes must not be duplicated, and all the sizes required by the options must be included.
+- Files referenced from the SVG binary (e.g. `<image href="./logo.png">`) are not loaded because the binary has no base path. Embed them as a data URI, or specify the path of the SVG file.
+- A stream is not supported. Read it into a binary first, e.g. `buffer(stream)` of `node:stream/consumers`.
+- The binary is decoded by [sharp](https://www.npmjs.com/package/sharp) the same as a file. If it comes from an untrusted source, limit the size of the binary before passing it.
+
 ## Node API
 
 ### icongen
@@ -102,11 +124,11 @@ To make it a special size configuration, please specify with `ico`,`icns` and `f
 
 `icongen(src, dest[, options])`
 
-| Name    | Type     | Description                                                                  |
-| ------- | -------- | ---------------------------------------------------------------------------- |
-| src     | `String` | Path of the **SVG file** or **PNG files directory** that becomes the source. |
-| dest    | `String` | Destination directory path.                                                  |
-| options | `Object` | see: _Options_.                                                              |
+| Name    | Type                             | Description                                                                                                                                   |
+| ------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| src     | `String`, `Buffer` or `Buffer[]` | Path of the **SVG file** or **PNG files directory** that becomes the source. Or binary of the **SVG file**, or binaries of the **PNG files**. |
+| dest    | `String`                         | Destination directory path.                                                                                                                   |
+| options | `Object`                         | see: _Options_.                                                                                                                               |
 
 _Options:_
 

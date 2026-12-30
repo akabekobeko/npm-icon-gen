@@ -194,7 +194,7 @@ const createFileHeader = (count: number) => {
  */
 const readPNGs = (images: ImageInfo[], sizes: number[]): Promise<RawImage[]> => {
   const targets = filterImagesBySizes(images, sizes);
-  return Promise.all(targets.map((image) => readPNG(image.filePath)));
+  return Promise.all(targets.map((image) => readPNG(image.source)));
 };
 
 /**

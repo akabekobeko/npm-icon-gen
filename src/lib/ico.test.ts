@@ -155,7 +155,7 @@ test("generateICO: AND mask is created from the alpha channel", async () => {
     .png()
     .toFile(src);
 
-  const filePath = await generateICO([{ size: 9, filePath: src }], dir, new Logger(), {
+  const filePath = await generateICO([{ size: 9, source: src }], dir, new Logger(), {
     sizes: [9],
   });
   const ico = fs.readFileSync(filePath);
@@ -214,7 +214,7 @@ test("generateICO: no image matching the sizes", async () => {
 });
 
 test("generateICO: PNG file does not exist", async () => {
-  const images = [{ size: 16, filePath: path.join(dir, "not-found.png") }];
+  const images = [{ size: 16, source: path.join(dir, "not-found.png") }];
   await expect(generateICO(images, dir, new Logger(), {})).rejects.toThrow();
   expect(fs.readdirSync(dir)).toEqual([]);
 });
@@ -223,6 +223,8 @@ test("generateICO: file is not a PNG", async () => {
   const filePath = path.join(dir, "16.png");
   fs.writeFileSync(filePath, "This is not a PNG file.");
 
-  await expect(generateICO([{ size: 16, filePath }], dir, new Logger(), {})).rejects.toThrow();
+  await expect(
+    generateICO([{ size: 16, source: filePath }], dir, new Logger(), {}),
+  ).rejects.toThrow();
   expect(fs.readdirSync(dir)).toEqual(["16.png"]);
 });

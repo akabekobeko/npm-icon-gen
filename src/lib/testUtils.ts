@@ -12,7 +12,7 @@ export const SAMPLE_DIR = "./examples/data";
  * @returns Image information.
  */
 export const sampleImages = (sizes: number[]) =>
-  sizes.map((size) => ({ size, filePath: path.join(SAMPLE_DIR, `${size}.png`) }));
+  sizes.map((size) => ({ size, source: path.join(SAMPLE_DIR, `${size}.png`) }));
 
 /**
  * Create a temporary directory for the output of a test.

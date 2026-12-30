@@ -1,10 +1,19 @@
 import fs from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 import generateFavicon, { REQUIRED_IMAGE_SIZES as FAV_SIZES } from "./favicon.js";
 import generateICNS, { REQUIRED_IMAGE_SIZES as ICNS_SIZES } from "./icns.js";
 import generateICO, { REQUIRED_IMAGE_SIZES as ICO_SIZES } from "./ico.js";
 import Logger from "./logger.js";
 import generatePNG, { type ImageInfo } from "./png.js";
+
+/**
+ * Source of the icon.
+ * - `string`: Path of the SVG file or the PNG files directory.
+ * - `Uint8Array` (`Buffer`): Binary of the SVG file.
+ * - `Uint8Array[]` (`Buffer[]`): Binaries of the PNG files, the size of an each image is detected from its content.
+ */
+export type IconSource = string | Uint8Array | Uint8Array[];
 
 /** Options of icon generation. */
 export type ICONOptions = {
@@ -159,14 +168,14 @@ const generateIconFromPNG = (
     .map((size) => path.join(pngDirPath, `${size}.png`))
     .map((filePath) => {
       const size = Number(path.basename(filePath, ".png"));
-      return { filePath, size };
+      return { source: filePath, size };
     });
 
   let notExistsFile = null;
   images.some((image) => {
-    const stat = fs.statSync(image.filePath);
+    const stat = fs.statSync(image.source);
     if (!stat?.isFile()) {
-      notExistsFile = path.basename(image.filePath);
+      notExistsFile = path.basename(image.source);
       return true;
     }
 
@@ -181,54 +190,112 @@ const generateIconFromPNG = (
 };
 
 /**
- * Generate an icon from SVG file.
- * @param src - Path of the SVG file.
+ * Generate an icon from the binaries of the PNG files.
+ * Unlike the PNG files directory, there is no file name, so the format and the size are verified by the content.
+ * @param src - Binaries of the PNG files.
+ * @param dir - Path of the output files directory.
+ * @param options - Options.
+ * @param logger - Logger.
+ * @returns Path of output files.
+ */
+const generateIconFromPNGBinaries = async (
+  src: Uint8Array[],
+  dir: string,
+  options: ICONOptions,
+  logger: Logger,
+): Promise<string[]> => {
+  logger.log("Icon generator from PNG:");
+  logger.log(`  src: ${src.length} binaries`);
+  logger.log(`  dir: ${path.resolve(dir)}`);
+
+  const images = new Map<number, ImageInfo>();
+  for (const [index, source] of src.entries()) {
+    if (!(source instanceof Uint8Array)) {
+      throw new TypeError(`Input image [${index}] is not a binary.`);
+    }
+
+    const { format, width, height } = await sharp(source).metadata();
+    if (format !== "png") {
+      throw new Error(`Input image [${index}] is not a PNG.`);
+    }
+
+    if (width !== height) {
+      throw new Error(`Input image [${index}] is not a square, it is ${width}x${height}.`);
+    }
+
+    if (images.has(width)) {
+      throw new Error(`Input image [${index}] is a duplicate of the size ${width}x${height}.`);
+    }
+
+    images.set(width, { size: width, source });
+  }
+
+  const targets: ImageInfo[] = [];
+  for (const size of getRequiredPNGImageSizes(options)) {
+    const image = images.get(size);
+    if (!image) {
+      throw new Error(`PNG image of ${size}x${size} is required.`);
+    }
+
+    targets.push(image);
+  }
+
+  return generate(targets, dir, options, logger);
+};
+
+/**
+ * Generate an icon from SVG.
+ * The PNG images are rendered in memory, no temporary file is written.
+ * @param src - Path or binary of the SVG file.
  * @param dir - Path of the output files directory.
  * @param options - Options from command line.
  * @param logger - Logger.
  * @returns Path of generated files.
  */
 const generateIconFromSVG = async (
-  src: string,
+  src: string | Uint8Array,
   dir: string,
   options: ICONOptions,
   logger: Logger,
 ): Promise<string[]> => {
-  const svgFilePath = path.resolve(src);
+  const isFile = typeof src === "string";
   const destDirPath = path.resolve(dir);
   logger.log("Icon generator from SVG:");
-  logger.log(`  src: ${svgFilePath}`);
+  logger.log(`  src: ${isFile ? path.resolve(src) : "binary"}`);
   logger.log(`  dir: ${destDirPath}`);
 
-  const workDir = fs.mkdtempSync("icon-gen-");
-
-  try {
-    const images = await generatePNG(
-      svgFilePath,
-      workDir,
-      getRequiredPNGImageSizes(options),
-      logger,
-    );
-    const results = await generate(images, destDirPath, options, logger);
-    return results;
-  } finally {
-    fs.rmSync(workDir, { force: true, recursive: true });
+  if (!isFile) {
+    // A file is not restricted to keep the compatibility, but a binary has no file name to tell the format.
+    // Restricting it to SVG also prevents the unintended decoders from processing an untrusted binary.
+    const { format } = await sharp(src).metadata();
+    if (format !== "svg") {
+      throw new Error("Input binary is not a SVG. Specify the PNG binaries as an array.");
+    }
   }
+
+  const svg = isFile ? fs.readFileSync(path.resolve(src)) : src;
+  const images = await generatePNG(svg, getRequiredPNGImageSizes(options), logger);
+  return generate(images, destDirPath, options, logger);
 };
 
 /**
- * Generate an icon from SVG or PNG file.
- * @param src - Path of the SVG file.
+ * Generate an icon from SVG or PNG.
+ * @param src - Path of the SVG file or the PNG files directory, or binary of the SVG file, or binaries of the PNG files.
  * @param dest - Path of the output files directory.
  * @param options - Options.
  * @returns Path of generated files.
  */
 const generateIcon = async (
-  src: string,
+  src: IconSource,
   dest: string,
   options: ICONOptions = { ico: {}, icns: {}, favicon: {}, report: false },
 ): Promise<string[]> => {
-  if (!fs.existsSync(src)) {
+  const isBinary = src instanceof Uint8Array;
+  if (!(typeof src === "string" || isBinary || Array.isArray(src))) {
+    throw new TypeError("Input must be a path, a binary of SVG or an array of PNG binaries.");
+  }
+
+  if (typeof src === "string" && !fs.existsSync(src)) {
     throw new Error("Input file or directory is not found.");
   }
 
@@ -244,11 +311,15 @@ const generateIcon = async (
   }
 
   const logger = new Logger(options.report);
-  if (fs.statSync(src).isDirectory()) {
-    return generateIconFromPNG(src, dest, options, logger);
-  } else {
+  if (Array.isArray(src)) {
+    return generateIconFromPNGBinaries(src, dest, options, logger);
+  }
+
+  if (isBinary || !fs.statSync(src).isDirectory()) {
     return generateIconFromSVG(src, dest, options, logger);
   }
+
+  return generateIconFromPNG(src, dest, options, logger);
 };
 
 export default generateIcon;

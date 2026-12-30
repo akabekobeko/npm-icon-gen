@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import util from "node:util";
 import type Logger from "./logger.js";
-import { filterImagesBySizes, type ImageInfo, readPNG } from "./png.js";
+import { filterImagesBySizes, type ImageInfo, type ImageSource, readPNG } from "./png.js";
 import { packICNS } from "./rle.js";
 
 const readFileAsync = util.promisify(fs.readFile);
@@ -123,11 +123,11 @@ const createIconHeader = (type: string, imageSize: number): Buffer => {
 
 /**
  * Create a color and mask data.
- * @param filePath - Path of image (PNG) file.
+ * @param source - Source of a PNG image.
  * @returns Pack bit bodies.
  */
-const createIconBlockPackBitsBodies = async (filePath: string): Promise<PackBitBody> => {
-  const png = await readPNG(filePath);
+const createIconBlockPackBitsBodies = async (source: ImageSource): Promise<PackBitBody> => {
+  const png = await readPNG(source);
   const results: PackBitBody = { colors: [], masks: [] };
   const r = [];
   const g = [];
@@ -157,7 +157,7 @@ const createIconBlockPackBitsBodies = async (filePath: string): Promise<PackBitB
  * @param image - Binary of image file.
  * @returns Binary of icon block.
  */
-const createIconBlockData = (type: string, image: Buffer): Buffer => {
+const createIconBlockData = (type: string, image: Uint8Array): Buffer => {
   const header = createIconHeader(type, image.length);
   return Buffer.concat([header, image], header.length + image.length);
 };
@@ -166,15 +166,15 @@ const createIconBlockData = (type: string, image: Buffer): Buffer => {
  * Create an icon blocks (Color and mask) for PackBits.
  * @param type - Type of the icon in color block.
  * @param mask - Type of the icon in mask block.
- * @param filePath - Path of image (PNG) file.
+ * @param source - Source of a PNG image.
  * @returns Binary of icon block.
  */
 const createIconBlockPackBits = async (
   type: string,
   mask: string,
-  filePath: string,
+  source: ImageSource,
 ): Promise<Buffer> => {
-  const bodies = await createIconBlockPackBitsBodies(filePath);
+  const bodies = await createIconBlockPackBitsBodies(source);
   const colorBlock = createIconBlockData(type, Buffer.from(bodies.colors));
   const maskBlock = createIconBlockData(mask, Buffer.from(bodies.masks));
 
@@ -184,17 +184,20 @@ const createIconBlockPackBits = async (
 /**
  * Create an icon block.
  * @param info - Icon information in ICNS.
- * @param filePath - Path of image (PNG) file.
+ * @param source - Source of a PNG image.
  * @returns Binary of icon block.
  */
-const createIconBlock = async (info: IconInfo, filePath: string): Promise<Buffer> => {
+const createIconBlock = async (info: IconInfo, source: ImageSource): Promise<Buffer> => {
   switch (info.type) {
     case "is32":
     case "il32":
-      return createIconBlockPackBits(info.type, info.mask || "", filePath);
+      return createIconBlockPackBits(info.type, info.mask || "", source);
 
     default:
-      return createIconBlockData(info.type, await readFileAsync(filePath));
+      return createIconBlockData(
+        info.type,
+        typeof source === "string" ? await readFileAsync(source) : source,
+      );
   }
 };
 
@@ -212,7 +215,7 @@ const createFileBody = async (images: ImageInfo[]): Promise<Buffer> => {
       continue;
     }
 
-    const block = await createIconBlock(info, image.filePath);
+    const block = await createIconBlock(info, image.source);
     body = Buffer.concat([body, block], body.length + block.length);
   }
 

@@ -190,6 +190,8 @@ test("generateICNS: file is not a PNG", async () => {
   const filePath = path.join(dir, "16.png");
   fs.writeFileSync(filePath, "This is not a PNG file.");
 
-  await expect(generateICNS([{ size: 16, filePath }], dir, new Logger(), {})).rejects.toThrow();
+  await expect(
+    generateICNS([{ size: 16, source: filePath }], dir, new Logger(), {}),
+  ).rejects.toThrow();
   expect(fs.readdirSync(dir)).toEqual(["16.png"]);
 });
