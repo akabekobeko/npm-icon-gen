@@ -1,0 +1,89 @@
+name: bump-version
+
+# Create a pull request that updates `version` of package.json when a release is published.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name }}
+
+jobs:
+  create-pull-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # To push the branch and create the pull request.
+      contents: write
+      pull-requests: write
+
+    env:
+      TAG_NAME: ${{ github.event.release.tag_name }}
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      PACKAGE_DIR: packages/icon-gen
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Get the version from the release tag
+        id: version
+        run: |
+          version="${TAG_NAME#v}"
+          # Semantic Versioning 2.0.0: https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string
+          num='(0|[1-9][0-9]*)'
+          pre='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          build='[0-9A-Za-z-]+'
+          semver="^$num\.$num\.$num(-$pre(\.$pre)*)?(\+$build(\.$build)*)?\$"
+          if [[ ! "$version" =~ $semver ]]; then
+            echo "::error::The tag '$TAG_NAME' is not a valid version (e.g. v1.2.3)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "branch=chore/release-v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Update the version of package.json
+        id: update
+        working-directory: ${{ env.PACKAGE_DIR }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm pkg set version="$VERSION"
+          if git diff --quiet -- package.json; then
+            echo "The version of package.json is already $VERSION."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the pull request
+        if: steps.update.outputs.changed == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -m "chore: release v$VERSION" -- "$PACKAGE_DIR/package.json"
+          git push --force origin "$BRANCH"
+
+          if [ -n "$(gh pr list --head "$BRANCH" --base "$BASE_BRANCH" --state open --json number --jq '.[].number')" ]; then
+            echo "The pull request for $BRANCH already exists."
+            exit 0
+          fi
+
+          gh pr create \
+            --base "$BASE_BRANCH" \
+            --head "$BRANCH" \
+            --title "chore: release v$VERSION" \
+            --label "skip-changelog" \
+            --body "Update \`version\` of \`$PACKAGE_DIR/package.json\` to \`$VERSION\` for the release [$TAG_NAME]($RELEASE_URL).
+
+          After merging this pull request, publish the package to npm."

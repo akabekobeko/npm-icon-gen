@@ -6,60 +6,108 @@
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 
-# Categories group merged pull requests in the release notes by label and
-# decide the next version. The "changelog" categories bump patch by default.
-# The "version-resolver" categories bump major or minor when a release:* label
-# is present, and the last one without "when" is the fallback (patch).
+# Version is resolved by the highest `semver-increment` of the matched categories.
 categories:
-  - title: "🚀 New Features"
+  - title: "💥 Breaking Changes"
+    semver-increment: major
+    exclusive: true
+    when:
+      label: "breaking"
+  - title: "🚀 Features"
+    semver-increment: minor
     when:
       label: "feat"
   - title: "🐛 Bug Fixes"
+    semver-increment: patch
     when:
-      label: "fix"
-  - title: "♻️ Refactoring"
-    when:
-      label: "refactor"
+      labels:
+        - "fix"
+        - "bug"
   - title: "📝 Documentation"
+    semver-increment: patch
     when:
       label: "docs"
-  - title: "🔧 Maintenance"
+  - title: "🧰 Maintenance"
+    semver-increment: patch
     when:
-      label: "chore"
-  - type: "version-resolver"
-    semver-increment: "major"
+      labels:
+        - "chore"
+        - "refactor"
+        - "style"
+        - "test"
+  - title: "⬆️ Dependencies"
+    semver-increment: patch
+    collapse-after: 5
     when:
-      label: "release:major"
-  - type: "version-resolver"
-    semver-increment: "minor"
+      label: "dependencies"
+  # Pull requests that should not appear in the release notes, e.g. version bump.
+  - type: "pre-exclude"
     when:
-      label: "release:minor"
+      label: "skip-changelog"
+  # Fallback for pull requests without any labels above.
   - type: "version-resolver"
-    semver-increment: "patch"
+    semver-increment: patch
 
-change-template: "- $TITLE (#$NUMBER)"
+change-template: "- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS"
+# Add # and @ to prevent mentions.
 change-title-escapes: '\<*_&'
+# Exclude bot co-authors (e.g. `Copilot`, `xxxx[bot]`) from `$CHANGE_AUTHORS`.
+change-authors-exclude-bots: true
 
-# Labels applied to pull requests by the autolabeler based on the branch name
-# prefix. The labels match the categories above.
-autolabeler:
-  - label: feat
-    branch:
-      - '/^feat\//'
-  - label: fix
-    branch:
-      - '/^fix\//'
-  - label: refactor
-    branch:
-      - '/^refactor\//'
-  - label: docs
-    branch:
-      - '/^docs\//'
-  - label: chore
-    branch:
-      - '/^chore\//'
+replacers:
+  # Remove AI agents co-authored as a regular user account, which `change-authors-exclude-bots` cannot detect.
+  # Only the author list after `$CHANGE_REFERENCE`, e.g. `(#123)`, is affected to keep the title intact.
+  # Add the account to both alternations, e.g. `(?:claude|xxxx)`.
+  - search: '/(?:(?<=\(#[\d, #]+\) [^\n]*), @(?:claude)|(?<=\(#[\d, #]+\) )@(?:claude)(?:, )?)(?![\w-])(?![^\n]*\(#\d)/g'
+    replace: ""
+  # Remove the type prefix (e.g. `feat: `, `fix(cli)!: `) and capitalize the title.
+  - target: change-title
+    search: '/^(?:feat|fix|docs|style|refactor|test|chore)(?:\([^)]*\))?!?: (.*)$/'
+    replace: '\u$1'
 
 template: |
-  ## Changes
-
   $CHANGES
+
+  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_TAG
+
+# Label pull requests by the branch name (e.g. `feat/xxxx`) or the title (e.g. `feat: xxxx`).
+# See: https://gist.github.com/joshbuchea/6f47e86d2510bce28f8e7f42ae84c716
+autolabeler:
+  - labels: ["breaking"]
+    title:
+      - '/^\w+(\([^)]*\))?!:/'
+  - labels: ["feat"]
+    branch:
+      - '/^feat\/.+/'
+    title:
+      - '/^feat(\([^)]*\))?!?:/'
+  - labels: ["fix"]
+    branch:
+      - '/^fix\/.+/'
+    title:
+      - '/^fix(\([^)]*\))?!?:/'
+  - labels: ["docs"]
+    branch:
+      - '/^docs\/.+/'
+    title:
+      - '/^docs(\([^)]*\))?!?:/'
+  - labels: ["style"]
+    branch:
+      - '/^style\/.+/'
+    title:
+      - '/^style(\([^)]*\))?!?:/'
+  - labels: ["refactor"]
+    branch:
+      - '/^refactor\/.+/'
+    title:
+      - '/^refactor(\([^)]*\))?!?:/'
+  - labels: ["test"]
+    branch:
+      - '/^test\/.+/'
+    title:
+      - '/^test(\([^)]*\))?!?:/'
+  - labels: ["chore"]
+    branch:
+      - '/^chore\/.+/'
+    title:
+      - '/^chore(\([^)]*\))?!?:/'
