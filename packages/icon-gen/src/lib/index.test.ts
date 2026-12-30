@@ -38,9 +38,9 @@ test("generateIcon: from PNG directory, output is not changed", async () => {
   expect(fs.readdirSync(dir).sort()).toEqual(DEFAULT_FILE_NAMES);
 
   // The pixels are identical to the ones decoded with the previous implementation (pngjs 7.0.0).
-  // The hashes of ICO were updated when the AND mask was added.
+  // The hashes of ICO were updated when the AND mask was added, and the one of ICNS when the ARGB blocks were added.
   const hashes = {
-    "app.icns": "166f7a914a1b1aa06cf170552eebddde780891ed592a26520a9207ad90530dde",
+    "app.icns": "954f2740a6860b1384c9fa033bc16f8e67f6ff81a0a5284646f2855939216078",
     "app.ico": "ead7ce60d592d83e59dab16166e3fd420aafaba7fadd828808c715729b7f8484",
     "favicon.ico": "970c07f9273e7a4067b04d1f0c221a5ba6b205c21e55f7df1ac3fc8f027010b8",
   };

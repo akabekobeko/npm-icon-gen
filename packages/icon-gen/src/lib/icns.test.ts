@@ -109,6 +109,8 @@ test("generateICNS: file structure and images", async () => {
     "ic12",
     "ic13",
     "ic14",
+    "ic04",
+    "ic05",
     "is32",
     "s8mk",
     "il32",
@@ -149,12 +151,54 @@ test("generateICNS: file structure and images", async () => {
     expect(colors.slice(pixels * 2)).toEqual(channel(2));
     expect(Array.from(bodyOf(blocks, mask))).toEqual(channel(3));
   }
+
+  // ARGB blocks hold the identifier and the A, R, G and B channels compressed in this order.
+  // The colors are not premultiplied by the alpha, the same as the ones `iconutil` of macOS outputs.
+  const argbBlocks: [string, number][] = [
+    ["ic04", 16],
+    ["ic05", 32],
+  ];
+  for (const [type, size] of argbBlocks) {
+    const png = await readPNG(path.join(SAMPLE_DIR, `${size}.png`));
+    const pixels = size * size;
+    const channel = (offset: number) =>
+      Array.from({ length: pixels }, (_, i) => png.data[i * 4 + offset]);
+
+    const body = bodyOf(blocks, type);
+    expect(body.toString("ascii", 0, 4)).toBe("ARGB");
+
+    const argb = unpackICNS(body.subarray(4));
+    expect(argb.length).toBe(pixels * 4);
+    expect(argb.slice(0, pixels)).toEqual(channel(3));
+    expect(argb.slice(pixels, pixels * 2)).toEqual(channel(0));
+    expect(argb.slice(pixels * 2, pixels * 3)).toEqual(channel(1));
+    expect(argb.slice(pixels * 3)).toEqual(channel(2));
+
+    // The sample images have translucent pixels, so the alpha is actually verified
+    expect(channel(3).some((alpha) => 0 < (alpha ?? 0) && (alpha ?? 0) < 255)).toBe(true);
+  }
 });
 
-test("generateICNS: output is identical to the one generated with pngjs", async () => {
-  // The hash was recorded from the output of the previous implementation (pngjs 7.0.0)
+test("generateICNS: output is not changed", async () => {
   const filePath = await generateICNS(sampleImages(REQUIRED_IMAGE_SIZES), dir, new Logger(), {});
-  expect(sha256(fs.readFileSync(filePath))).toBe(
+  const icns = fs.readFileSync(filePath);
+  expect(sha256(icns)).toBe("954f2740a6860b1384c9fa033bc16f8e67f6ff81a0a5284646f2855939216078");
+
+  // Without the ARGB blocks, it is identical to the output of the previous implementation (pngjs 7.0.0).
+  // The ARGB blocks are purely additional, the other blocks are not changed.
+  const blocks = parseICNS(icns).filter((block) => !["ic04", "ic05"].includes(block.type));
+  const body = Buffer.concat(
+    blocks.flatMap((block) => {
+      const header = Buffer.alloc(HEADER_SIZE);
+      header.write(block.type, 0, "ascii");
+      header.writeUInt32BE(HEADER_SIZE + block.body.length, 4);
+      return [header, block.body];
+    }),
+  );
+  const fileHeader = Buffer.alloc(HEADER_SIZE);
+  fileHeader.write("icns", 0, "ascii");
+  fileHeader.writeUInt32BE(HEADER_SIZE + body.length, 4);
+  expect(sha256(Buffer.concat([fileHeader, body]))).toBe(
     "166f7a914a1b1aa06cf170552eebddde780891ed592a26520a9207ad90530dde",
   );
 });
@@ -167,7 +211,7 @@ test("generateICNS: name and sizes options", async () => {
   expect(filePath).toBe(path.join(dir, "sample.icns"));
 
   const blocks = parseICNS(fs.readFileSync(filePath));
-  expect(blocks.map((block) => block.type)).toEqual(["ic07", "is32", "s8mk"]);
+  expect(blocks.map((block) => block.type)).toEqual(["ic07", "ic04", "is32", "s8mk"]);
 });
 
 test("generateICNS: empty name and sizes fall back to the defaults", async () => {
@@ -176,7 +220,7 @@ test("generateICNS: empty name and sizes fall back to the defaults", async () =>
     sizes: [],
   });
   expect(filePath).toBe(path.join(dir, "app.icns"));
-  expect(parseICNS(fs.readFileSync(filePath)).length).toBe(12);
+  expect(parseICNS(fs.readFileSync(filePath)).length).toBe(14);
 });
 
 test("generateICNS: no image matching the sizes", async () => {
