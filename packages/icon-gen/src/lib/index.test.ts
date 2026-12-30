@@ -796,3 +796,48 @@ test("generateIcon: background, margin of the SVG that is not a square is filled
   expect(await readPixel(png, 50, 50)).toEqual(BLUE);
   expect(await readPixel(png, 50, 99)).toEqual(WHITE);
 });
+
+test.each<[string, string]>([
+  ["padding", '<rect width="100" height="100" fill="#00f"/>'],
+  // The margin is added by resize instead of the padding
+  ["SVG that is not a square", '<rect width="100" height="50" fill="#00f"/>'],
+])(
+  "generateIcon: background, alpha of the color is ignored for the margin of %s",
+  async (name, rect) => {
+    const height = name === "padding" ? 100 : 50;
+    const svg = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="${height}">${rect}</svg>`,
+    );
+    await generateIcon(svg, dir, {
+      report: false,
+      favicon: { pngSizes: [100], ico: false },
+      padding: name === "padding" ? 0.1 : 0,
+      background: "rgba(255, 255, 255, 0.5)",
+    });
+
+    const png = path.join(dir, "favicon-100.png");
+    expect(await readPixel(png, 50, 0)).toEqual(WHITE);
+    expect(await readPixel(png, 50, 99)).toEqual(WHITE);
+    expect(await readPixel(png, 50, 50)).toEqual(BLUE);
+
+    const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect(data.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true);
+  },
+);
+
+test("generateIcon: padding and background are rejected if no override is rendered", async () => {
+  // The override does not match the required sizes, so nothing is rendered from SVG
+  const overrides = [{ src: createSVG("#f00"), sizes: [16] }];
+  for (const options of [{ padding: 0.1 }, { background: "#fff" }]) {
+    await expect(
+      generateIcon(readSamplePNGs([32]), dir, {
+        report: false,
+        ico: { sizes: [32] },
+        overrides,
+        ...options,
+      }),
+    ).rejects.toThrow("`padding` and `background` are only for SVG, the source is PNG.");
+  }
+
+  expect(fs.readdirSync(dir)).toEqual([]);
+});

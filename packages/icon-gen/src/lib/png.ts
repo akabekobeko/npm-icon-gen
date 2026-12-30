@@ -119,7 +119,7 @@ const generate = async (
 
   // sharp runs the operations in its own order (flatten, resize, then extend) regardless of the order
   // of the calls. So the margins added by resize and extend are filled with the background directly,
-  // and flatten fills the transparent pixels of the SVG.
+  // and flatten fills the transparent pixels of the SVG. removeAlpha runs after them.
   const background = options.background ?? TRANSPARENT;
   let image = sharp(svg)
     .png({ compressionLevel: 9 })
@@ -130,7 +130,9 @@ const generate = async (
   }
 
   if (options.background !== undefined) {
-    image = image.flatten({ background });
+    // The margins have the alpha of the color (e.g. `rgba(255, 255, 255, 0.5)`), so remove the alpha channel
+    // after all, it is applied after resize and extend. Otherwise the image would not be opaque.
+    image = image.flatten({ background }).removeAlpha();
   }
 
   return { size, source: await image.toBuffer() };

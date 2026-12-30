@@ -474,8 +474,13 @@ const generateIcon = async (
   const overrides = loadOverrides(options.overrides ?? [], render);
   const srcPath = typeof src === "string" ? path.resolve(src) : undefined;
   const isSVG = isBinary || (typeof src === "string" && !fs.statSync(src).isDirectory());
-  if (!isSVG && overrides.loaded.length === 0 && (render.padding || render.background)) {
-    // The PNG sources are used as they are, so the options would be silently ignored
+
+  // The images of the overridden sizes are not required for the source
+  const sizes = getRequiredPNGImageSizes(options);
+  const srcSizes = sizes.filter((size) => !overrides.indexes.has(size));
+  if (!isSVG && srcSizes.length === sizes.length && (render.padding || render.background)) {
+    // The PNG sources are used as they are and no override is rendered,
+    // so the options would be silently ignored
     throw new Error("`padding` and `background` are only for SVG, the source is PNG.");
   }
   const svg = typeof src === "string" && isSVG ? fs.readFileSync(src) : src;
@@ -485,10 +490,6 @@ const generateIcon = async (
   for (const [index, override] of overrides.loaded.entries()) {
     await verifySVG(override.svg, `\`src\` of override [${index}] is not a SVG.`);
   }
-
-  // The images of the overridden sizes are not required for the source
-  const sizes = getRequiredPNGImageSizes(options);
-  const srcSizes = sizes.filter((size) => !overrides.indexes.has(size));
 
   let images: ImageInfo[];
   if (Array.isArray(src)) {
