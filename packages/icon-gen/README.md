@@ -136,6 +136,34 @@ await icongen("./large.svg", "./icons", {
 - The sizes that are not required by the icons to output are ignored.
 - The same size must not be specified more than once.
 
+### Padding and background
+
+The images rendered from SVG can have the padding and the background color, e.g. the [maskable icon](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/How_to/Define_app_icons#support_masking) of PWA that requires the content in the safe zone (80% of the center) on the opaque background.
+
+```js
+import icongen from "icon-gen";
+
+// maskable-192.png and maskable-512.png: the SVG is rendered to 80% of the size on the white background
+await icongen("./sample.svg", "./icons", {
+  favicon: { name: "maskable-", pngSizes: [192, 512], ico: false },
+  padding: 0.1,
+  background: "#fff",
+});
+```
+
+- `padding` is the ratio of an each side to the image size, `0` or more and less than `0.5`. `0.1` renders the SVG to 80% of the image size and centers it.
+- `background` is the color in the CSS format (e.g. `#fff`, `white`, `rgb(255, 255, 255)`). The transparent pixels of the SVG and the padding are filled with it, and the image becomes opaque. The alpha of the color is ignored. Without it, the padding is transparent.
+- They are applied to all the icons to output (ICO, ICNS and Favicon). Run it separately to output the icons with and without the padding at the same size.
+- They are only for the images rendered from SVG. The PNG sources are used as they are, so it is an error to specify them without SVG.
+- An override can have its own `padding` and `background`, which take precedence. e.g. To add the padding only to the large sizes:
+
+```js
+await icongen("./sample.svg", "./icons", {
+  favicon: { pngSizes: [32, 192, 512], ico: false },
+  overrides: [{ src: "./sample.svg", sizes: [192, 512], padding: 0.1, background: "#fff" }],
+});
+```
+
 ## Node API
 
 ### icongen
@@ -193,13 +221,15 @@ const options = {
 }
 ```
 
-| Name      | Type       | Description                                                                 |
-| --------- | ---------- | --------------------------------------------------------------------------- |
-| report    | `Boolean`  | Display the process reports. Default is `false`, disable a report.          |
-| ico       | `Object`   | Output setting of ICO file.                                                 |
-| icns      | `Object`   | Output setting of ICNS file.                                                |
-| favicon   | `Object`   | Output setting of Favicon file (PNG and ICO).                               |
-| overrides | `Object[]` | Render the images of the specific sizes from another SVG. see: _Overrides_. |
+| Name       | Type       | Description                                                                                                          |
+| ---------- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
+| report     | `Boolean`  | Display the process reports. Default is `false`, disable a report.                                                   |
+| ico        | `Object`   | Output setting of ICO file.                                                                                          |
+| icns       | `Object`   | Output setting of ICNS file.                                                                                         |
+| favicon    | `Object`   | Output setting of Favicon file (PNG and ICO).                                                                        |
+| overrides  | `Object[]` | Render the images of the specific sizes from another SVG. see: _Overrides_.                                          |
+| padding    | `Number`   | Padding of an each side as a ratio of the image size, `0` or more and less than `0.5`. Default is `0`. For SVG only. |
+| background | `String`   | Background color in the CSS format. The image becomes opaque. Default is transparent. For SVG only.                  |
 
 _`ico`, `icns`_
 
@@ -233,10 +263,12 @@ const options = {
 
 _`overrides`_
 
-| Name  | Type                 | Description                                                                   |
-| ----- | -------------------- | ----------------------------------------------------------------------------- |
-| src   | `String` or `Buffer` | Path or binary of the **SVG file** to render the images of `sizes`.           |
-| sizes | `Number[]`           | Sizes of the images to override. The sizes that are not required are ignored. |
+| Name       | Type                 | Description                                                                               |
+| ---------- | -------------------- | ----------------------------------------------------------------------------------------- |
+| src        | `String` or `Buffer` | Path or binary of the **SVG file** to render the images of `sizes`.                       |
+| sizes      | `Number[]`           | Sizes of the images to override. The sizes that are not required are ignored.             |
+| padding    | `Number`             | Padding for the images of this override. Default is `padding` of the options.             |
+| background | `String`             | Background color for the images of this override. Default is `background` of the options. |
 
 ## CLI
 
@@ -261,6 +293,8 @@ Options:
   --favicon-png-sizes [Sizes]  Sizes of the Favicon PNG files
   --favicon-ico-sizes [Sizes]  PNG size list to structure Favicon ICO file
   --override <Path:Sizes>      Render the images of the sizes from another SVG file, can be specified more than once
+  --padding <Ratio>            Padding of an each side as a ratio of the image size, 0 or more and less than 0.5 (SVG only)
+  --background <Color>         Background color in the CSS format, e.g. "#fff", the image becomes opaque (SVG only)
   --no-favicon-png             Do not output the Favicon PNG files
   --no-favicon-ico             Do not output the Favicon ICO file (favicon.ico)
   -v, --version                output the version number
@@ -275,6 +309,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name=favicon-  --favicon-png-sizes 16,32,128 --favicon-ico-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
   $ icon-gen -i sample.svg -o ./dist --ico --icns --override small.svg:16,24,32
+  $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name maskable- --favicon-png-sizes 192,512 --no-favicon-ico --padding 0.1 --background "#fff"
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen

@@ -9,7 +9,7 @@ import generateFavicon, {
 import generateICNS, { REQUIRED_IMAGE_SIZES as ICNS_SIZES } from "./icns.js";
 import generateICO, { REQUIRED_IMAGE_SIZES as ICO_SIZES } from "./ico.js";
 import Logger from "./logger.js";
-import generatePNG, { type ImageInfo } from "./png.js";
+import generatePNG, { type ImageInfo, type RenderOptions, verifyRenderOptions } from "./png.js";
 
 /**
  * Source of the icon.
@@ -25,6 +25,10 @@ export type IconOverride = {
   src: string | Uint8Array;
   /** Sizes of the images to override. The sizes that are not required by the icons are ignored. */
   sizes: number[];
+  /** Padding for the images of this override. Default is `padding` of the options. */
+  padding?: number;
+  /** Background color for the images of this override. Default is `background` of the options. */
+  background?: string;
 };
 
 /** Options of icon generation. */
@@ -58,6 +62,20 @@ export type ICONOptions = {
     /** `false` to not output the ICO file (`favicon.ico`). Default is `true`. */
     ico?: boolean;
   };
+
+  /**
+   * Padding of an each side as a ratio of the image size, `0` or more and less than `0.5`.
+   * e.g. `0.1` renders the SVG to 80% of the image size and centers it, which is the safe zone of
+   * the maskable icon of PWA. It is applied to the images rendered from SVG, not to the PNG sources.
+   */
+  padding?: number;
+
+  /**
+   * Background color in the CSS format, e.g. `#fff`. The image becomes opaque.
+   * The transparent pixels of the SVG and the padding are filled with it. Default is transparent.
+   * It is applied to the images rendered from SVG, not to the PNG sources.
+   */
+  background?: string;
 
   /**
    * Render the images of the specific sizes from another SVG instead of `src`.
@@ -268,6 +286,8 @@ type LoadedOverride = {
   filePath?: string;
   /** Binary of the SVG file. */
   svg: Uint8Array;
+  /** Options to render the SVG. */
+  render: RenderOptions;
 };
 
 /**
@@ -289,6 +309,7 @@ const verifySVG = async (svg: Uint8Array, message: string): Promise<void> => {
  * @param svg - Binary of the SVG file.
  * @param sizes - Sizes of the required images.
  * @param dir - Path of the output files directory, only for the report.
+ * @param render - Options to render the SVG.
  * @param logger - Logger.
  * @returns Information of the images.
  */
@@ -297,6 +318,7 @@ const readImagesFromSVG = async (
   svg: Uint8Array,
   sizes: number[],
   dir: string,
+  render: RenderOptions,
   logger: Logger,
 ): Promise<ImageInfo[]> => {
   logger.log("Icon generator from SVG:");
@@ -309,7 +331,7 @@ const readImagesFromSVG = async (
     await verifySVG(svg, "Input binary is not a SVG. Specify the PNG binaries as an array.");
   }
 
-  return generatePNG(svg, sizes, logger);
+  return generatePNG(svg, sizes, logger, render);
 };
 
 /**
@@ -319,10 +341,12 @@ const readImagesFromSVG = async (
  * A file is read with the same path as the one checked, not with the normalized one,
  * because `..` after a symbolic link indicates a different file when it is normalized.
  * @param overrides - Overrides of the images.
+ * @param render - Options to render the SVG, used unless the override has its own.
  * @returns Loaded overrides, and index of the override for an each size.
  */
 const loadOverrides = (
   overrides: IconOverride[],
+  render: RenderOptions,
 ): { loaded: LoadedOverride[]; indexes: Map<number, number> } => {
   if (!Array.isArray(overrides)) {
     throw new TypeError("`overrides` must be an array.");
@@ -357,11 +381,17 @@ const loadOverrides = (
       indexes.set(size, index);
     }
 
-    loaded.push(
-      typeof src === "string"
-        ? { filePath: path.resolve(src), svg: fs.readFileSync(src) }
-        : { svg: src },
-    );
+    const own: RenderOptions = { padding: override.padding, background: override.background };
+    verifyRenderOptions(own, `override [${index}]`);
+
+    loaded.push({
+      filePath: typeof src === "string" ? path.resolve(src) : undefined,
+      svg: typeof src === "string" ? fs.readFileSync(src) : src,
+      render: {
+        padding: own.padding ?? render.padding,
+        background: own.background ?? render.background,
+      },
+    });
   }
 
   return { loaded, indexes };
@@ -391,7 +421,7 @@ const readImagesFromOverrides = async (
 
     logger.log(`Override [${index}]:`);
     logger.log(`  src: ${override.filePath ?? "binary"}`);
-    images.push(...(await generatePNG(override.svg, targets, logger)));
+    images.push(...(await generatePNG(override.svg, targets, logger, override.render)));
   }
 
   return images;
@@ -438,9 +468,16 @@ const generateIcon = async (
   // After that, the caller may have changed the current directory while the promise is pending.
   const dir = path.resolve(dest);
   const logger = new Logger(options.report);
-  const overrides = loadOverrides(options.overrides ?? []);
+  const render: RenderOptions = { padding: options.padding, background: options.background };
+  verifyRenderOptions(render);
+
+  const overrides = loadOverrides(options.overrides ?? [], render);
   const srcPath = typeof src === "string" ? path.resolve(src) : undefined;
   const isSVG = isBinary || (typeof src === "string" && !fs.statSync(src).isDirectory());
+  if (!isSVG && overrides.loaded.length === 0 && (render.padding || render.background)) {
+    // The PNG sources are used as they are, so the options would be silently ignored
+    throw new Error("`padding` and `background` are only for SVG, the source is PNG.");
+  }
   const svg = typeof src === "string" && isSVG ? fs.readFileSync(src) : src;
 
   // All the overrides must be SVG even if their sizes are not required, unlike the source,
@@ -457,7 +494,7 @@ const generateIcon = async (
   if (Array.isArray(src)) {
     images = await readImagesFromPNGBinaries(src, srcSizes, dir, logger);
   } else if (isSVG) {
-    images = await readImagesFromSVG(srcPath, svg as Uint8Array, srcSizes, dir, logger);
+    images = await readImagesFromSVG(srcPath, svg as Uint8Array, srcSizes, dir, render, logger);
   } else {
     images = readImagesFromPNG(srcPath as string, srcSizes, dir, logger);
   }
