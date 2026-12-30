@@ -143,3 +143,30 @@ test("--no-favicon-png", () => {
     favicon: { png: false },
   });
 });
+
+test("--override", () => {
+  const argv = ["", "", "--ico", "--override", "small.svg:16,24,32"];
+  const options = parseArgv(argv);
+  expect(options.icon).toStrictEqual({
+    report: false,
+    ico: {},
+    overrides: [{ src: "small.svg", sizes: [16, 24, 32] }],
+  });
+});
+
+test("--override: more than once, path with a colon", () => {
+  const argv = [
+    "",
+    "",
+    "--ico",
+    "--override",
+    "C:\\icons\\small.svg:16",
+    "--override",
+    "m.svg:32,48",
+  ];
+  const options = parseArgv(argv);
+  expect(options.icon.overrides).toStrictEqual([
+    { src: "C:\\icons\\small.svg", sizes: [16] },
+    { src: "m.svg", sizes: [32, 48] },
+  ]);
+});

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import generateIcon from "./index.js";
+import generateIcon, { type ICONOptions } from "./index.js";
 import { createTempDir, removeTempDir, SAMPLE_DIR, sha256 } from "./testUtils.js";
 
 /** Names of the files generated with the default settings. */
@@ -324,5 +324,202 @@ test("generateIcon: favicon, both PNG and ICO are disabled", async () => {
       favicon: { png: false, ico: false },
     }),
   ).rejects.toThrow("Both PNG and ICO of Favicon are disabled. Omit `favicon` to not output it.");
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+/**
+ * Create a SVG filled with a single color.
+ * @param color - Color of the fill.
+ * @returns Binary of the SVG.
+ */
+const createSVG = (color: string) =>
+  Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${color}"/></svg>`,
+  );
+
+/** Color of the SVG for the source, RGBA. */
+const BLUE = [0, 0, 255, 255];
+
+/** Color of the SVG for the override, RGBA. */
+const RED = [255, 0, 0, 255];
+
+/**
+ * Read the color of the top-left pixel of a PNG file.
+ * @param filePath - Path of the PNG file.
+ * @returns RGBA.
+ */
+const readColor = async (filePath: string) => {
+  const { data } = await sharp(filePath).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return [...data.subarray(0, 4)];
+};
+
+/**
+ * Read the color of the first pixel of the images in the ICO file.
+ * @param filePath - Path of the ICO file.
+ * @returns RGBA of an each image, in the order of the directory.
+ */
+const readICOColors = (filePath: string) => {
+  const ico = fs.readFileSync(filePath);
+  return Array.from({ length: ico.readUInt16LE(4) }, (_, index) => {
+    // Pixels are BGRA and follow `BITMAPINFOHEADER` (40 bytes)
+    const pos = ico.readUInt32LE(6 + 16 * index + 12) + 40;
+    return [ico[pos + 2], ico[pos + 1], ico[pos], ico[pos + 3]];
+  });
+};
+
+test("generateIcon: overrides, images of the specified sizes are rendered from another SVG", async () => {
+  const overridePath = path.join(dir, "small.svg");
+  fs.writeFileSync(overridePath, createSVG("#f00"));
+  const dest = path.join(dir, "dest");
+  fs.mkdirSync(dest);
+
+  // Path and binary can be mixed, 24 is ignored because it is not required
+  const results = await generateIcon(createSVG("#00f"), dest, {
+    report: false,
+    ico: { sizes: [16, 32, 48, 64] },
+    favicon: { pngSizes: [32, 128], ico: false },
+    overrides: [
+      { src: overridePath, sizes: [16, 24] },
+      { src: createSVG("#f00"), sizes: [32] },
+    ],
+  });
+
+  expect(results.map((result) => path.basename(result)).sort()).toEqual([
+    "app.ico",
+    "favicon-128.png",
+    "favicon-32.png",
+  ]);
+  expect(readICOSizes(path.join(dest, "app.ico"))).toEqual([16, 32, 48, 64]);
+  expect(readICOColors(path.join(dest, "app.ico"))).toEqual([RED, RED, BLUE, BLUE]);
+  expect(await readColor(path.join(dest, "favicon-32.png"))).toEqual(RED);
+  expect(await readColor(path.join(dest, "favicon-128.png"))).toEqual(BLUE);
+});
+
+test("generateIcon: overrides, all the icons use the overridden images", async () => {
+  const results = await generateIcon(createSVG("#00f"), dir, {
+    report: false,
+    icns: { sizes: [16, 512] },
+    ico: { sizes: [16, 256] },
+    overrides: [{ src: createSVG("#f00"), sizes: [16] }],
+  });
+  expect(results.map((result) => path.basename(result)).sort()).toEqual(["app.icns", "app.ico"]);
+  expect(readICOColors(path.join(dir, "app.ico"))).toEqual([RED, BLUE]);
+
+  // `is32` (16px) of ICNS is RLE of an each channel (R, G, B) after the header (8 bytes)
+  const icns = fs.readFileSync(path.join(dir, "app.icns"));
+  const is32 = icns.indexOf("is32", 8, "ascii");
+  const body = icns.subarray(is32 + 8, is32 + icns.readUInt32BE(is32 + 4));
+  const values: number[] = [];
+  for (let pos = 0; pos < body.length; ) {
+    const control = body[pos++] ?? 0;
+    if (control < 0x80) {
+      // Literal
+      values.push(...body.subarray(pos, pos + control + 1));
+      pos += control + 1;
+    } else {
+      // Run
+      values.push(...Array<number>(control - 125).fill(body[pos++] ?? 0));
+    }
+  }
+
+  const pixels = 16 * 16;
+  expect(values.length).toBe(pixels * 3);
+  expect(new Set(values.slice(0, pixels))).toEqual(new Set([255]));
+  expect(new Set(values.slice(pixels))).toEqual(new Set([0]));
+});
+
+test("generateIcon: overrides, overridden sizes are not required for the PNG sources", async () => {
+  const options = {
+    report: false,
+    ico: { sizes: [16, 32, 48] },
+    overrides: [{ src: createSVG("#f00"), sizes: [16, 32] }],
+  };
+
+  // PNG binaries without 16 and 32
+  const fromBinaries = path.join(dir, "binaries");
+  fs.mkdirSync(fromBinaries);
+  await generateIcon(readSamplePNGs([48]), fromBinaries, options);
+  expect(readICOSizes(path.join(fromBinaries, "app.ico"))).toEqual([16, 32, 48]);
+  expect(readICOColors(path.join(fromBinaries, "app.ico")).slice(0, 2)).toEqual([RED, RED]);
+
+  // PNG directory without 16.png and 32.png
+  const pngDir = path.join(dir, "png");
+  const fromDir = path.join(dir, "dir");
+  fs.mkdirSync(pngDir);
+  fs.mkdirSync(fromDir);
+  fs.copyFileSync(path.join(SAMPLE_DIR, "48.png"), path.join(pngDir, "48.png"));
+  await generateIcon(pngDir, fromDir, options);
+  expect(sha256(fs.readFileSync(path.join(fromDir, "app.ico")))).toBe(
+    sha256(fs.readFileSync(path.join(fromBinaries, "app.ico"))),
+  );
+});
+
+test("generateIcon: overrides, output is not changed without the matched sizes", async () => {
+  const without = path.join(dir, "without");
+  const withOverrides = path.join(dir, "with");
+  fs.mkdirSync(without);
+  fs.mkdirSync(withOverrides);
+
+  await generateIcon(SAMPLE_DIR, without, { report: false });
+  await generateIcon(SAMPLE_DIR, withOverrides, {
+    report: false,
+    overrides: [{ src: createSVG("#f00"), sizes: [999] }],
+  });
+  expect(readHashes(withOverrides)).toEqual(readHashes(without));
+});
+
+test.each<[string, unknown, string]>([
+  ["not an array", {}, "`overrides` must be an array."],
+  ["element is null", [null], "`src` of override [0] must be a path or a binary of SVG."],
+  [
+    "src is invalid",
+    [{ src: 1, sizes: [16] }],
+    "`src` of override [0] must be a path or a binary of SVG.",
+  ],
+  [
+    "src is not found",
+    [{ src: "./not-found.svg", sizes: [16] }],
+    "`src` of override [0] is not found.",
+  ],
+  ["src is a directory", [{ src: SAMPLE_DIR, sizes: [16] }], "`src` of override [0] is not found."],
+  [
+    "src is not a SVG",
+    [{ src: fs.readFileSync(path.join(SAMPLE_DIR, "16.png")), sizes: [16] }],
+    "`src` of override [0] is not a SVG.",
+  ],
+  [
+    "sizes is missing",
+    [{ src: createSVG("#f00") }],
+    "`sizes` of override [0] must be a non-empty array.",
+  ],
+  [
+    "sizes is empty",
+    [{ src: createSVG("#f00"), sizes: [] }],
+    "`sizes` of override [0] must be a non-empty array.",
+  ],
+  [
+    "size is not a positive integer",
+    [
+      { src: createSVG("#f00"), sizes: [16] },
+      { src: createSVG("#f00"), sizes: [32, 0] },
+    ],
+    "`sizes` of override [1] must be positive integers.",
+  ],
+  [
+    "size is not an integer",
+    [{ src: createSVG("#f00"), sizes: [16.5] }],
+    "`sizes` of override [0] must be positive integers.",
+  ],
+  [
+    "size is specified more than once",
+    [
+      { src: createSVG("#f00"), sizes: [16, 32] },
+      { src: createSVG("#f00"), sizes: [32] },
+    ],
+    "The size 32 of override [1] is specified more than once.",
+  ],
+])("generateIcon: overrides, %s", async (_name, overrides, message) => {
+  const options = { report: false, ico: { sizes: [16] }, overrides } as ICONOptions;
+  await expect(generateIcon(SAMPLE_DIR, dir, options)).rejects.toThrow(message);
   expect(fs.readdirSync(dir)).toEqual([]);
 });
