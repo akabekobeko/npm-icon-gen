@@ -31,8 +31,9 @@ export const createFileName = (
 
 /**
  * Write an output file.
- * The name is decided from the content before writing, so no file is renamed or removed
- * except the incomplete one when it failed to write.
+ * The name is decided from the content before writing, so no file is renamed.
+ * An existing file is kept when it failed to open (e.g. read-only), only the incomplete one
+ * that has been opened and truncated by this call is removed.
  * @param dir - Path of the output directory.
  * @param name - Name of the file without the extension.
  * @param ext - Extension of the file, e.g. `.ico`.
@@ -48,12 +49,18 @@ export const writeOutputFile = async (
   hash?: boolean,
 ): Promise<string> => {
   const dest = path.join(dir, createFileName(name, ext, data, hash));
+
+  // Opened outside of the cleanup, a failure to open has not modified the existing file
+  const file = await fs.promises.open(dest, "w");
   try {
-    await fs.promises.writeFile(dest, data);
+    await file.writeFile(data);
   } catch (err) {
+    await file.close().catch(() => {});
     fs.rmSync(dest, { force: true });
     throw err;
   }
+
+  await file.close();
 
   return dest;
 };

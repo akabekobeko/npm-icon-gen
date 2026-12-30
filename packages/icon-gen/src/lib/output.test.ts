@@ -51,6 +51,20 @@ test("writeOutputFile: existing file of the name without hash is not touched", a
   expect(fs.readdirSync(dir).length).toBe(2);
 });
 
+// The owner of the file on Windows and the root can open a read-only file
+const canOpenReadOnly = process.platform === "win32" || process.getuid?.() === 0;
+
+test.skipIf(canOpenReadOnly)(
+  "writeOutputFile: existing file is kept when it failed to open",
+  async () => {
+    const existing = path.join(dir, "app.ico");
+    fs.writeFileSync(existing, "existing", { mode: 0o444 });
+
+    await expect(writeOutputFile(dir, "app", ".ico", Buffer.from("icon"))).rejects.toThrow();
+    expect(fs.readFileSync(existing, "utf8")).toBe("existing");
+  },
+);
+
 test("writeOutputFile: failed to write", async () => {
   await expect(
     writeOutputFile(path.join(dir, "not-exists"), "app", ".ico", Buffer.from("icon")),
