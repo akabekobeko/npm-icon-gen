@@ -12,6 +12,10 @@ export type FavOptions = {
   pngSizes?: number[];
   /** Structure of an image sizes for ICO. */
   icoSizes?: number[];
+  /** `false` to not output the PNG files. Default is `true`. */
+  png?: boolean;
+  /** `false` to not output the ICO file. Default is `true`. */
+  ico?: boolean;
 };
 
 /** Sizes required for the PNG files. */
@@ -103,6 +107,7 @@ export const generatePNG = async (
 
 /**
  * Generate a FAVICON image files (ICO and PNG) from the PNG images.
+ * PNG and ICO can be disabled individually with the options.
  * @param images - File information for the PNG files generation.
  * @param dir - Output destination the path of directory.
  * @param logger - Logger.
@@ -123,13 +128,20 @@ const generateFavicon = async (
       options.icoSizes && 0 < options.icoSizes.length ? options.icoSizes : REQUIRED_ICO_SIZES,
   };
 
-  const results = await generatePNG(images, dir, opt.name, opt.pngSizes, logger);
-  results.push(
-    await generateICO(filterImagesBySizes(images, opt.icoSizes), dir, logger, {
-      name: ICO_FILE_NAME,
-      sizes: opt.icoSizes,
-    }),
-  );
+  const results: string[] = [];
+  if (options.png !== false) {
+    results.push(...(await generatePNG(images, dir, opt.name, opt.pngSizes, logger)));
+  }
+
+  if (options.ico !== false) {
+    results.push(
+      await generateICO(filterImagesBySizes(images, opt.icoSizes), dir, logger, {
+        name: ICO_FILE_NAME,
+        sizes: opt.icoSizes,
+      }),
+    );
+  }
+
   return results;
 };
 

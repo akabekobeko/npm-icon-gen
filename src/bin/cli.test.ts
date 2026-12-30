@@ -125,3 +125,21 @@ test("--favicon-ico-sizes", () => {
     favicon: { icoSizes: [24, 32] },
   });
 });
+
+test("--no-favicon-ico", () => {
+  const argv = ["", "", "--favicon", "--favicon-png-sizes", "16,48", "--no-favicon-ico"];
+  const options = parseArgv(argv);
+  expect(options.icon).toStrictEqual({
+    report: false,
+    favicon: { pngSizes: [16, 48], ico: false },
+  });
+});
+
+test("--no-favicon-png", () => {
+  const argv = ["", "", "--favicon", "--no-favicon-png"];
+  const options = parseArgv(argv);
+  expect(options.icon).toStrictEqual({
+    report: false,
+    favicon: { png: false },
+  });
+});

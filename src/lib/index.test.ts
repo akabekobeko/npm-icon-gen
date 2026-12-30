@@ -270,3 +270,59 @@ test("generateIcon: favicon, sizes of ICO are output even if only they are speci
   await generateIcon(SAMPLE_DIR, dir, { report: false, favicon });
   expect(readICOSizes(path.join(dir, "favicon.ico"))).toEqual([128, 0]);
 });
+
+test.each<[string, () => string | Uint8Array | Uint8Array[]]>([
+  ["PNG directory", () => SAMPLE_DIR],
+  // Sizes of ICO (e.g. 24) are not required
+  ["PNG binaries", () => readSamplePNGs([16, 48, 128])],
+  ["SVG file", () => path.join(SAMPLE_DIR, "sample.svg")],
+])("generateIcon: favicon from %s, only PNG is output with `ico: false`", async (_name, src) => {
+  const favicon = { name: "icons-", pngSizes: [16, 48, 128], ico: false };
+  const results = await generateIcon(src(), dir, { report: false, favicon });
+
+  const names = ["icons-128.png", "icons-16.png", "icons-48.png"];
+  expect(results.map((result) => path.basename(result)).sort()).toEqual(names);
+  expect(fs.readdirSync(dir).sort()).toEqual(names);
+});
+
+test("generateIcon: favicon, only ICO is output with `png: false`", async () => {
+  // Sizes of PNG (e.g. 57) are not required
+  const results = await generateIcon(readSamplePNGs([16, 24, 32, 48, 64]), dir, {
+    report: false,
+    favicon: { png: false },
+  });
+
+  expect(results).toEqual([path.join(dir, "favicon.ico")]);
+  expect(fs.readdirSync(dir)).toEqual(["favicon.ico"]);
+  expect(readICOSizes(path.join(dir, "favicon.ico"))).toEqual([16, 24, 32, 48, 64]);
+});
+
+test("generateIcon: favicon, `ico: false` does not affect the other icons", async () => {
+  const results = await generateIcon(SAMPLE_DIR, dir, {
+    report: false,
+    ico: { sizes: [16] },
+    favicon: { pngSizes: [32], ico: false },
+  });
+
+  expect(results.map((result) => path.basename(result)).sort()).toEqual([
+    "app.ico",
+    "favicon-32.png",
+  ]);
+});
+
+test("generateIcon: favicon, both are output unless explicitly `false`", async () => {
+  const favicon = { pngSizes: [32], icoSizes: [16], png: true, ico: undefined };
+  await generateIcon(SAMPLE_DIR, dir, { report: false, favicon });
+  expect(fs.readdirSync(dir).sort()).toEqual(["favicon-32.png", "favicon.ico"]);
+});
+
+test("generateIcon: favicon, both PNG and ICO are disabled", async () => {
+  await expect(
+    generateIcon(SAMPLE_DIR, dir, {
+      report: false,
+      ico: {},
+      favicon: { png: false, ico: false },
+    }),
+  ).rejects.toThrow("Both PNG and ICO of Favicon are disabled. Omit `favicon` to not output it.");
+  expect(fs.readdirSync(dir)).toEqual([]);
+});

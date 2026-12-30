@@ -45,6 +45,10 @@ export type ICONOptions = {
     pngSizes?: number[];
     /** Structure of an image sizes for ICO. */
     icoSizes?: number[];
+    /** `false` to not output the PNG files. Default is `true`. */
+    png?: boolean;
+    /** `false` to not output the ICO file (`favicon.ico`). Default is `true`. */
+    ico?: boolean;
   };
 
   /** `true` to display the processing status of the tool to `stdout`. */
@@ -90,10 +94,15 @@ const getRequiredPNGImageSizes = (options: ICONOptions) => {
 
   if (options.favicon) {
     // Favicon generates the specified sizes as they are, the empty is the default the same as `generateFavicon`.
-    // Both PNG and ICO are always output, so the sizes of ICO are required even if only the sizes of PNG are specified.
-    const { pngSizes, icoSizes } = options.favicon;
-    sizes = sizes.concat(pngSizes && 0 < pngSizes.length ? pngSizes : FAV_PNG_SIZES);
-    sizes = sizes.concat(icoSizes && 0 < icoSizes.length ? icoSizes : FAV_ICO_SIZES);
+    // Both PNG and ICO are output unless disabled, so the sizes of ICO are required even if only the sizes of PNG are specified.
+    const { pngSizes, icoSizes, png, ico } = options.favicon;
+    if (png !== false) {
+      sizes = sizes.concat(pngSizes && 0 < pngSizes.length ? pngSizes : FAV_PNG_SIZES);
+    }
+
+    if (ico !== false) {
+      sizes = sizes.concat(icoSizes && 0 < icoSizes.length ? icoSizes : FAV_ICO_SIZES);
+    }
   }
 
   // 'all' mode
@@ -311,6 +320,11 @@ const generateIcon = async (
     options.ico = {};
     options.icns = {};
     options.favicon = {};
+  }
+
+  // Without this, nothing is required and it would fall back to the sizes of all the icons
+  if (options.favicon?.png === false && options.favicon.ico === false) {
+    throw new Error("Both PNG and ICO of Favicon are disabled. Omit `favicon` to not output it.");
   }
 
   const logger = new Logger(options.report);

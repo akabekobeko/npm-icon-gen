@@ -54,6 +54,15 @@ const parseIconOptions = (opts: OptionValues): ICONOptions => {
     if (opts.faviconIcoSizes) {
       results.favicon.icoSizes = opts.faviconIcoSizes;
     }
+
+    // Negatable options of commander are `true` by default, only the explicit disabling is passed
+    if (opts.faviconPng === false) {
+      results.favicon.png = false;
+    }
+
+    if (opts.faviconIco === false) {
+      results.favicon.ico = false;
+    }
   }
 
   // Generate all with default settings
@@ -114,6 +123,8 @@ export const parseArgv = (argv: string[]): CLIOptions => {
       "PNG size list to structure Favicon ICO file",
       parseSizes,
     )
+    .option("--no-favicon-png", "Do not output the Favicon PNG files")
+    .option("--no-favicon-ico", "Do not output the Favicon ICO file (favicon.ico)")
     .version(readVersion(), "-v, --version");
 
   program.on("--help", () => {
@@ -125,6 +136,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --ico --ico-name sample --ico-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --icns --icns-name sample --icns-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name=favicon- --favicon-png-sizes 16,32,128 --favicon-ico-sizes 16,32
+  $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen`);

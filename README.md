@@ -147,6 +147,8 @@ const options = {
     name: "favicon-",
     pngSizes: [32, 57, 72, 96, 120, 128, 144, 152, 195, 228],
     icoSizes: [16, 24, 32, 48, 64],
+    png: true,
+    ico: true,
   },
 };
 ```
@@ -192,6 +194,21 @@ _`favicon`_
 | name     | `String`   | `favicon-`      | Prefix of an output PNG files. Start with the alphabet, can use `-` and `_`. This option is for PNG. The name of the ICO file is always `favicon.ico`. |
 | pngSizes | `Number[]` | `[Defaults...]` | Size structure of PNG files to output.                                                                                                                 |
 | icoSizes | `Number[]` | `[Defaults...]` | Structure of an image sizes for ICO.                                                                                                                   |
+| png      | `Boolean`  | `true`          | `false` to not output the PNG files.                                                                                                                   |
+| ico      | `Boolean`  | `true`          | `false` to not output the ICO file (`favicon.ico`).                                                                                                    |
+
+Favicon outputs both the PNG files and `favicon.ico` by default. An empty array of the sizes means the default sizes, so specify `png: false` or `ico: false` to output only one of them.
+
+```js
+// Only PNG files of the specified sizes: icons-16.png, icons-48.png, icons-128.png
+const options = {
+  favicon: {
+    name: "icons-",
+    pngSizes: [16, 48, 128],
+    ico: false,
+  },
+};
+```
 
 ## CLI
 
@@ -215,6 +232,8 @@ Options:
   --favicon-name <Name>        prefix of the PNG file. Start with the alphabet, can use "-" and "_"
   --favicon-png-sizes [Sizes]  Sizes of the Favicon PNG files
   --favicon-ico-sizes [Sizes]  PNG size list to structure Favicon ICO file
+  --no-favicon-png             Do not output the Favicon PNG files
+  --no-favicon-ico             Do not output the Favicon ICO file (favicon.ico)
   -v, --version                output the version number
   -h, --help                   output usage information
 
@@ -225,6 +244,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --ico --ico-name sample --ico-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --icns --icns-name sample --icns-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name=favicon-  --favicon-png-sizes 16,32,128 --favicon-ico-sizes 16,32
+  $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen
