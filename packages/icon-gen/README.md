@@ -1,4 +1,4 @@
-# npm-icon-gen
+# icon-gen
 
 [![Support Node of LTS](https://img.shields.io/badge/node-LTS-brightgreen.svg)](https://nodejs.org/)
 [![npm version](https://badge.fury.io/js/icon-gen.svg)](https://badge.fury.io/js/icon-gen)
@@ -250,43 +250,18 @@ See also:
   https://github.com/akabekobeko/npm-icon-gen
 ```
 
+## Examples
+
+See [packages/examples](https://github.com/akabekobeko/npm-icon-gen/tree/main/packages/examples) for the examples of JavaScript and TypeScript.
+
 ## Development
 
-Tools are managed by [mise](https://mise.jdx.dev/). Node.js and [pnpm](https://pnpm.io/) are installed based on `mise.toml`.
+This package is developed in the monorepo. See the [README of the repository](https://github.com/akabekobeko/npm-icon-gen#development).
 
-```
-$ mise install
-$ pnpm install
-$ pnpm build
-$ pnpm test
-$ pnpm check
-```
-
-| Script           | Description                                            |
-| ---------------- | ------------------------------------------------------ |
-| `pnpm build`     | Compile TypeScript to `dist`.                          |
-| `pnpm typecheck` | Type check without emitting files.                     |
-| `pnpm test`      | Run unit tests by [Vitest](https://vitest.dev/).       |
-| `pnpm lint`      | Lint by [Biome](https://biomejs.dev/).                 |
-| `pnpm format`    | Format by Biome.                                       |
-| `pnpm check`     | Lint, format and organize imports by Biome (auto fix). |
-
-### Release
-
-Release notes are drafted automatically by [Release Drafter](https://github.com/release-drafter/release-drafter) every time a pull request is merged into `main`.
-
-- Pull requests are labeled from the branch name prefix (`feat/`, `fix/`, `refactor/`, `docs/`, `chore/`) and grouped by that label in the release notes.
-- The next version is a patch update by default. Add the `release:minor` label to a pull request to make it a minor update.
-- A pull request with breaking changes must have the `release:major` label, which makes the next version a major update.
-
-1. Update `version` in `package.json` to match the draft.
-2. Publish the draft in [Releases](https://github.com/akabekobeko/npm-icon-gen/releases). The tag is created at the same time.
-3. Run `pnpm publish`.
-
-# ChangeLog
+## ChangeLog
 
 - [Releases](https://github.com/akabekobeko/npm-icon-gen/releases)
 
-# License
+## License
 
-- [MIT](LICENSE.txt)
+- [MIT](https://github.com/akabekobeko/npm-icon-gen/blob/main/LICENSE)
