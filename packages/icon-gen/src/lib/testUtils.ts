@@ -3,8 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-/** Directory of the sample PNG files, named `{size}.png`. */
-export const SAMPLE_DIR = "./examples/data";
+/**
+ * Directory of the sample PNG files named `{size}.png`, and `sample.svg`.
+ * It is resolved from this file, so it does not depend on the current directory.
+ */
+export const SAMPLE_DIR = path.join(import.meta.dirname, "../../tests/fixtures");
 
 /**
  * Create image information of the sample PNG files.

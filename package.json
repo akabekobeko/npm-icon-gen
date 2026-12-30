@@ -1,63 +1,25 @@
 {
-  "name": "icon-gen",
-  "description": "Generate an icon files from the SVG or PNG files",
-  "version": "6.0.0",
+  "name": "icon-gen-workspace",
+  "description": "Workspace root of the icon-gen.",
+  "private": true,
   "author": "akabeko (http://akabeko.me/)",
   "license": "MIT",
-  "homepage": "https://github.com/akabekobeko/npm-icon-gen#readme",
-  "keywords": [
-    "Icon",
-    "Generator",
-    "SVG",
-    "CLI"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/akabekobeko/npm-icon-gen.git"
-  },
-  "bugs": {
-    "url": "https://github.com/akabekobeko/npm-icon-gen/issues"
-  },
   "packageManager": "pnpm@12.22.0",
   "engines": {
     "node": ">=24"
   },
-  "type": "module",
-  "main": "./dist/lib/index.js",
-  "types": "./dist/lib/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/lib/index.d.ts",
-      "default": "./dist/lib/index.js"
-    }
-  },
-  "bin": {
-    "icon-gen": "./dist/bin/index.js"
-  },
-  "files": [
-    "dist",
-    "!dist/**/*.tsbuildinfo"
-  ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "prepublishOnly": "pnpm clean && pnpm build && pnpm test",
-    "clean": "rm -rf dist",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "build": "pnpm --filter icon-gen run build",
+    "clean": "pnpm --filter icon-gen run clean",
+    "typecheck": "pnpm run build && pnpm --recursive run typecheck",
+    "test": "pnpm --filter icon-gen run test",
+    "test:watch": "pnpm --filter icon-gen run test:watch",
+    "examples": "pnpm run build && pnpm --filter icon-gen-examples run all",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "check": "biome check --write ."
   },
-  "dependencies": {
-    "commander": "^15.1.0",
-    "sharp": "^0.35.5"
-  },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
-    "@tsconfig/node24": "^24.0.6",
-    "@types/node": "^24.19.2",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.1"
+    "@biomejs/biome": "^2.6.8"
   }
 }

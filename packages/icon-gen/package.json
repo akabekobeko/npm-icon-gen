@@ -1,0 +1,59 @@
+{
+  "name": "icon-gen",
+  "description": "Generate an icon files from the SVG or PNG files",
+  "version": "6.0.0",
+  "author": "akabeko (http://akabeko.me/)",
+  "license": "MIT",
+  "homepage": "https://github.com/akabekobeko/npm-icon-gen/tree/main/packages/icon-gen#readme",
+  "keywords": [
+    "Icon",
+    "Generator",
+    "SVG",
+    "CLI"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/akabekobeko/npm-icon-gen.git",
+    "directory": "packages/icon-gen"
+  },
+  "bugs": {
+    "url": "https://github.com/akabekobeko/npm-icon-gen/issues"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "type": "module",
+  "main": "./dist/lib/index.js",
+  "types": "./dist/lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/lib/index.d.ts",
+      "default": "./dist/lib/index.js"
+    }
+  },
+  "bin": {
+    "icon-gen": "./dist/bin/index.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "pnpm clean && pnpm build && pnpm test",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@tsconfig/node24": "^24.0.6",
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}

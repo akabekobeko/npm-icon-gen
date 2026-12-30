@@ -19,4 +19,6 @@ icongen("./data/sample.svg", "./icons", options)
   })
   .catch((err) => {
     console.error(err);
+    // Notify the failure to the caller (e.g. CI)
+    process.exitCode = 1;
   });

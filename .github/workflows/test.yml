@@ -13,8 +13,10 @@ jobs:
       - uses: jdx/mise-action@v2
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      # Build icon-gen, then type check all the packages including the examples.
       - run: pnpm typecheck
-      - run: pnpm build
       # Smoke-test the bin entry so that a broken ESM build surfaces immediately.
-      - run: node dist/bin/index.js --version
+      - run: node packages/icon-gen/dist/bin/index.js --version
       - run: pnpm test
+      # Run the examples with icon-gen in the workspace to verify the public API.
+      - run: pnpm examples
