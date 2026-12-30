@@ -1,0 +1,25 @@
+{
+  "name": "icon-gen-workspace",
+  "description": "Workspace root of the icon-gen.",
+  "private": true,
+  "author": "akabeko (http://akabeko.me/)",
+  "license": "MIT",
+  "packageManager": "pnpm@12.22.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "pnpm --filter icon-gen run build",
+    "clean": "pnpm --filter icon-gen run clean",
+    "typecheck": "pnpm run build && pnpm --recursive run typecheck",
+    "test": "pnpm --filter icon-gen run test",
+    "test:watch": "pnpm --filter icon-gen run test:watch",
+    "examples": "pnpm run build && pnpm --filter icon-gen-examples run all",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8"
+  }
+}

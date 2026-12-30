@@ -10,9 +10,17 @@
     "js:svg": "node from-svg.js",
     "js:png": "node from-png.js",
     "ts:svg": "node from-svg.ts",
-    "ts:png": "node from-png.ts"
+    "ts:png": "node from-png.ts",
+    "filename": "node filename.js",
+    "all": "pnpm run js:svg && pnpm run js:png && pnpm run ts:svg && pnpm run ts:png && pnpm run filename",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "icon-gen": "^6.0.0"
+    "icon-gen": "workspace:*"
+  },
+  "devDependencies": {
+    "@tsconfig/node24": "^24.0.6",
+    "@types/node": "^24.19.2",
+    "typescript": "^7.0.2"
   }
 }

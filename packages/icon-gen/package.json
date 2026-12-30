@@ -4,7 +4,7 @@
   "version": "6.0.0",
   "author": "akabeko (http://akabeko.me/)",
   "license": "MIT",
-  "homepage": "https://github.com/akabekobeko/npm-icon-gen#readme",
+  "homepage": "https://github.com/akabekobeko/npm-icon-gen/tree/main/packages/icon-gen#readme",
   "keywords": [
     "Icon",
     "Generator",
@@ -13,12 +13,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/akabekobeko/npm-icon-gen.git"
+    "url": "git+https://github.com/akabekobeko/npm-icon-gen.git",
+    "directory": "packages/icon-gen"
   },
   "bugs": {
     "url": "https://github.com/akabekobeko/npm-icon-gen/issues"
   },
-  "packageManager": "pnpm@12.22.0",
   "engines": {
     "node": ">=24"
   },
@@ -44,17 +44,13 @@
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "lint": "biome lint .",
-    "format": "biome format --write .",
-    "check": "biome check --write ."
+    "test:watch": "vitest"
   },
   "dependencies": {
     "commander": "^15.1.0",
     "sharp": "^0.35.5"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.8",
     "@tsconfig/node24": "^24.0.6",
     "@types/node": "^24.19.2",
     "typescript": "^7.0.2",

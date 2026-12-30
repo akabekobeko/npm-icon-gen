@@ -202,7 +202,7 @@ test("generateIcon: from PNG binaries, image is not a PNG", async () => {
 });
 
 test("generateIcon: from PNG binaries, element is not a binary", async () => {
-  const src = ["./examples/data/16.png"] as unknown as Uint8Array[];
+  const src = [path.join(SAMPLE_DIR, "16.png")] as unknown as Uint8Array[];
   await expect(generateIcon(src, dir, { report: false, ico: { sizes: [16] } })).rejects.toThrow(
     "Input image [0] is not a binary.",
   );

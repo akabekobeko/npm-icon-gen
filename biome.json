@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/dist", "!examples/data"]
+    "includes": ["**", "!**/dist", "!packages/examples/data", "!packages/icon-gen/tests/fixtures"]
   },
   "formatter": {
     "indentStyle": "space",

@@ -1,56 +1,44 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import generateFavicon, {
   generatePNG,
   REQUIRED_IMAGE_SIZES,
   REQUIRED_PNG_SIZES,
 } from "./favicon.js";
 import Logger from "./logger.js";
+import { createTempDir, removeTempDir, sampleImages } from "./testUtils.js";
 
-/**
- * Delete a files.
- * @param paths - File paths.
- */
-const deleteFiles = (paths: string[]) => {
-  paths.forEach((path) => {
-    try {
-      const stat = fs.statSync(path);
-      if (stat?.isFile()) {
-        fs.unlinkSync(path);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  });
-};
+let dir = "";
 
-test("generateFavicon", () => {
-  const images = REQUIRED_IMAGE_SIZES.map((size) => {
-    const filePath = path.join("./examples/data", `${size}.png`);
-    return { size, source: filePath };
-  });
+beforeEach(() => {
+  dir = createTempDir();
+});
 
-  return generateFavicon(images, "./examples/data", new Logger(), {
+afterEach(() => {
+  removeTempDir(dir);
+});
+
+test("generateFavicon", async () => {
+  const results = await generateFavicon(sampleImages(REQUIRED_IMAGE_SIZES), dir, new Logger(), {
     name: "",
     pngSizes: [],
     icoSizes: [],
-  }).then((results) => {
-    expect(results.length).toBe(11);
-    deleteFiles(results);
   });
+
+  expect(results.length).toBe(11);
+  expect(fs.readdirSync(dir).sort()).toEqual(results.map((result) => path.basename(result)).sort());
 });
 
-test("generatePNG", () => {
-  const images = REQUIRED_PNG_SIZES.map((size) => {
-    const filePath = path.join("./examples/data", `${size}.png`);
-    return { size, source: filePath };
-  });
-
-  return generatePNG(images, "./examples/data", "favicon-", REQUIRED_PNG_SIZES, new Logger()).then(
-    (results) => {
-      expect(results.length).toBe(10);
-      deleteFiles(results);
-    },
+test("generatePNG", async () => {
+  const results = await generatePNG(
+    sampleImages(REQUIRED_PNG_SIZES),
+    dir,
+    "favicon-",
+    REQUIRED_PNG_SIZES,
+    new Logger(),
   );
+
+  expect(results.length).toBe(10);
+  expect(fs.readdirSync(dir).sort()).toEqual(results.map((result) => path.basename(result)).sort());
 });

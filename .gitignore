@@ -37,9 +37,9 @@ node_modules
 dist/
 .*
 *.tgz
-examples/icons/*.icns
-examples/icons/*.ico
-examples/icons/*.png
+packages/examples/icons/*.icns
+packages/examples/icons/*.ico
+packages/examples/icons/*.png
 package-lock.json
 !.gitignore
 !.github/
