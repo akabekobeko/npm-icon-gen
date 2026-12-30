@@ -69,6 +69,14 @@ const parseIconOptions = (opts: OptionValues): ICONOptions => {
     results.overrides = opts.override;
   }
 
+  if (opts.padding !== undefined) {
+    results.padding = opts.padding;
+  }
+
+  if (opts.background !== undefined) {
+    results.background = opts.background;
+  }
+
   // Generate all with default settings
   if (!(results.ico || results.icns || results.favicon)) {
     results.ico = {};
@@ -150,6 +158,15 @@ export const parseArgv = (argv: string[]): CLIOptions => {
       "Render the images of the sizes from another SVG file, can be specified more than once",
       parseOverride,
     )
+    .option(
+      "--padding <Ratio>",
+      "Padding of an each side as a ratio of the image size, 0 or more and less than 0.5 (SVG only)",
+      Number,
+    )
+    .option(
+      "--background <Color>",
+      'Background color in the CSS format, e.g. "#fff", the image becomes opaque (SVG only)',
+    )
     .option("--no-favicon-png", "Do not output the Favicon PNG files")
     .option("--no-favicon-ico", "Do not output the Favicon ICO file (favicon.ico)")
     .version(readVersion(), "-v, --version");
@@ -165,6 +182,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name=favicon- --favicon-png-sizes 16,32,128 --favicon-ico-sizes 16,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
   $ icon-gen -i sample.svg -o ./dist --ico --icns --override small.svg:16,24,32
+  $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name maskable- --favicon-png-sizes 192,512 --no-favicon-ico --padding 0.1 --background "#fff"
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen`);

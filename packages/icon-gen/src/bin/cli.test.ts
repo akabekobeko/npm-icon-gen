@@ -170,3 +170,14 @@ test("--override: more than once, path with a colon", () => {
     { src: "m.svg", sizes: [32, 48] },
   ]);
 });
+
+test("--padding, --background", () => {
+  const argv = ["", "", "--ico", "--padding", "0.1", "--background", "#fff"];
+  const options = parseArgv(argv);
+  expect(options.icon).toStrictEqual({
+    report: false,
+    ico: {},
+    padding: 0.1,
+    background: "#fff",
+  });
+});

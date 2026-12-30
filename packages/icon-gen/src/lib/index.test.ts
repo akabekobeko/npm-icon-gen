@@ -593,3 +593,251 @@ test.each<[string, (cwd: string) => string]>([
   expect(fs.readdirSync(path.join(other, "dest"))).toEqual([]);
   expect(readICOColors(path.join(work, "dest", "app.ico"))[0]).toEqual(RED);
 });
+
+/**
+ * Read the RGBA of a pixel of a PNG file.
+ * @param filePath - Path of the PNG file.
+ * @param x - X coordinate.
+ * @param y - Y coordinate.
+ * @returns RGBA.
+ */
+const readPixel = async (filePath: string, x: number, y: number) => {
+  const { data, info } = await sharp(filePath)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const pos = (y * info.width + x) * 4;
+  return [...data.subarray(pos, pos + 4)];
+};
+
+/** Transparent, RGBA. */
+const CLEAR = [0, 0, 0, 0];
+
+/** Color of the background `#fff`, RGBA. */
+const WHITE = [255, 255, 255, 255];
+
+test("generateIcon: padding, SVG is rendered to the inside of the padding", async () => {
+  // 100px with the padding of 10%: the SVG is 80px from 10 to 89
+  await generateIcon(createSVG("#00f"), dir, {
+    report: false,
+    favicon: { pngSizes: [100], ico: false },
+    padding: 0.1,
+  });
+
+  const png = path.join(dir, "favicon-100.png");
+  const { width, height, hasAlpha } = await sharp(png).metadata();
+  expect({ width, height, hasAlpha }).toEqual({ width: 100, height: 100, hasAlpha: true });
+
+  for (const pos of [0, 9, 90, 99]) {
+    expect(await readPixel(png, pos, 50)).toEqual(CLEAR);
+    expect(await readPixel(png, 50, pos)).toEqual(CLEAR);
+  }
+
+  for (const pos of [10, 50, 89]) {
+    expect(await readPixel(png, pos, 50)).toEqual(BLUE);
+    expect(await readPixel(png, 50, pos)).toEqual(BLUE);
+  }
+});
+
+test("generateIcon: padding, odd margin is centered and all the icons are padded", async () => {
+  // 16px with the padding of 10%: the SVG is 13px (16 * 0.8 = 12.8), the margin is 1px and 2px
+  await generateIcon(createSVG("#00f"), dir, { report: false, ico: { sizes: [16] }, padding: 0.1 });
+
+  const ico = fs.readFileSync(path.join(dir, "app.ico"));
+  const pos = ico.readUInt32LE(6 + 12) + 40;
+  const alphaOfRow = (y: number) =>
+    Array.from({ length: 16 }, (_, x) => ico[pos + ((15 - y) * 16 + x) * 4 + 3]);
+
+  const inside = [0, ...Array<number>(13).fill(255), 0, 0];
+  expect(alphaOfRow(0)).toEqual(Array<number>(16).fill(0));
+  expect(alphaOfRow(1)).toEqual(inside);
+  expect(alphaOfRow(13)).toEqual(inside);
+  expect(alphaOfRow(14)).toEqual(Array<number>(16).fill(0));
+  expect(alphaOfRow(15)).toEqual(Array<number>(16).fill(0));
+});
+
+test("generateIcon: background, padding and transparent pixels are filled", async () => {
+  // Maskable icon of PWA: the content in the safe zone (80%) on the opaque background
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="50" height="100" fill="#00f"/></svg>',
+  );
+  await generateIcon(svg, dir, {
+    report: false,
+    favicon: { name: "maskable-", pngSizes: [100], ico: false },
+    padding: 0.1,
+    background: "#fff",
+  });
+
+  const png = path.join(dir, "maskable-100.png");
+  expect(await readPixel(png, 0, 0)).toEqual(WHITE);
+  expect(await readPixel(png, 99, 99)).toEqual(WHITE);
+  expect(await readPixel(png, 20, 50)).toEqual(BLUE);
+  // Transparent pixel of the SVG
+  expect(await readPixel(png, 70, 50)).toEqual(WHITE);
+
+  const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  expect(data.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true);
+});
+
+test("generateIcon: background without padding", async () => {
+  await generateIcon(createSVG("rgba(0,0,0,0)"), dir, {
+    report: false,
+    ico: { sizes: [16] },
+    background: "red",
+  });
+  expect(readICOColors(path.join(dir, "app.ico"))).toEqual([RED]);
+});
+
+test("generateIcon: padding and background of the overrides", async () => {
+  // Only the large size is padded for PWA, the override takes precedence over the options
+  await generateIcon(createSVG("#00f"), dir, {
+    report: false,
+    favicon: { pngSizes: [50, 100, 200], ico: false },
+    background: "#fff",
+    overrides: [
+      { src: createSVG("#00f"), sizes: [100], padding: 0.1 },
+      { src: createSVG("#00f"), sizes: [200], padding: 0.25, background: "#f00" },
+    ],
+  });
+
+  // Options: no padding
+  expect(await readPixel(path.join(dir, "favicon-50.png"), 0, 0)).toEqual(BLUE);
+  // Override: its own padding, the background of the options
+  expect(await readPixel(path.join(dir, "favicon-100.png"), 9, 50)).toEqual(WHITE);
+  expect(await readPixel(path.join(dir, "favicon-100.png"), 10, 50)).toEqual(BLUE);
+  // Override: its own padding and background
+  expect(await readPixel(path.join(dir, "favicon-200.png"), 49, 100)).toEqual(RED);
+  expect(await readPixel(path.join(dir, "favicon-200.png"), 50, 100)).toEqual(BLUE);
+});
+
+test("generateIcon: padding of the options is applied to the overrides of the PNG sources", async () => {
+  await generateIcon(readSamplePNGs([32]), dir, {
+    report: false,
+    ico: { sizes: [16, 32] },
+    padding: 0.25,
+    overrides: [{ src: createSVG("#f00"), sizes: [16] }],
+  });
+
+  // 16px with the padding of 25%: the first pixel (bottom-left) is transparent
+  expect(readICOColors(path.join(dir, "app.ico"))[0]).toEqual(CLEAR);
+});
+
+test.each<[string, Partial<ICONOptions>, string]>([
+  [
+    "padding is negative",
+    { padding: -0.1 },
+    "`padding` must be a number, 0 or more and less than 0.5.",
+  ],
+  ["padding is 0.5", { padding: 0.5 }, "`padding` must be a number, 0 or more and less than 0.5."],
+  [
+    "padding is NaN",
+    { padding: Number.NaN },
+    "`padding` must be a number, 0 or more and less than 0.5.",
+  ],
+  [
+    "padding is not a number",
+    { padding: "0.1" as unknown as number },
+    "`padding` must be a number, 0 or more and less than 0.5.",
+  ],
+  [
+    "background is not a string",
+    { background: 0xffffff as unknown as string },
+    "`background` must be a string of the color.",
+  ],
+  [
+    "background is not a color",
+    { background: "not-a-color" },
+    '`background` is not a valid color: "not-a-color".',
+  ],
+  [
+    "padding of the override is invalid",
+    { overrides: [{ src: createSVG("#f00"), sizes: [16], padding: 1 }] },
+    "`padding` of override [0] must be a number, 0 or more and less than 0.5.",
+  ],
+  [
+    "background of the override is invalid",
+    { overrides: [{ src: createSVG("#f00"), sizes: [16], background: "#zzz" }] },
+    '`background` of override [0] is not a valid color: "#zzz".',
+  ],
+])("generateIcon: %s", async (_name, options, message) => {
+  await expect(
+    generateIcon(createSVG("#00f"), dir, { report: false, ico: { sizes: [16] }, ...options }),
+  ).rejects.toThrow(message);
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+test.each<[string, () => string | Uint8Array[]]>([
+  ["PNG directory", () => SAMPLE_DIR],
+  ["PNG binaries", () => readSamplePNGs([16])],
+])("generateIcon: padding and background are rejected for %s", async (_name, src) => {
+  for (const options of [{ padding: 0.1 }, { background: "#fff" }]) {
+    await expect(
+      generateIcon(src(), dir, { report: false, ico: { sizes: [16] }, ...options }),
+    ).rejects.toThrow("`padding` and `background` are only for SVG, the source is PNG.");
+  }
+
+  // `0` is the same as not specified
+  await generateIcon(src(), dir, { report: false, ico: { sizes: [16] }, padding: 0 });
+  expect(fs.readdirSync(dir)).toEqual(["app.ico"]);
+});
+
+test("generateIcon: background, margin of the SVG that is not a square is filled", async () => {
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#00f"/></svg>',
+  );
+  await generateIcon(svg, dir, {
+    report: false,
+    favicon: { pngSizes: [100], ico: false },
+    background: "#fff",
+  });
+
+  const png = path.join(dir, "favicon-100.png");
+  expect(await readPixel(png, 50, 0)).toEqual(WHITE);
+  expect(await readPixel(png, 50, 50)).toEqual(BLUE);
+  expect(await readPixel(png, 50, 99)).toEqual(WHITE);
+});
+
+test.each<[string, string]>([
+  ["padding", '<rect width="100" height="100" fill="#00f"/>'],
+  // The margin is added by resize instead of the padding
+  ["SVG that is not a square", '<rect width="100" height="50" fill="#00f"/>'],
+])(
+  "generateIcon: background, alpha of the color is ignored for the margin of %s",
+  async (name, rect) => {
+    const height = name === "padding" ? 100 : 50;
+    const svg = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="${height}">${rect}</svg>`,
+    );
+    await generateIcon(svg, dir, {
+      report: false,
+      favicon: { pngSizes: [100], ico: false },
+      padding: name === "padding" ? 0.1 : 0,
+      background: "rgba(255, 255, 255, 0.5)",
+    });
+
+    const png = path.join(dir, "favicon-100.png");
+    expect(await readPixel(png, 50, 0)).toEqual(WHITE);
+    expect(await readPixel(png, 50, 99)).toEqual(WHITE);
+    expect(await readPixel(png, 50, 50)).toEqual(BLUE);
+
+    const { data } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect(data.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true);
+  },
+);
+
+test("generateIcon: padding and background are rejected if no override is rendered", async () => {
+  // The override does not match the required sizes, so nothing is rendered from SVG
+  const overrides = [{ src: createSVG("#f00"), sizes: [16] }];
+  for (const options of [{ padding: 0.1 }, { background: "#fff" }]) {
+    await expect(
+      generateIcon(readSamplePNGs([32]), dir, {
+        report: false,
+        ico: { sizes: [32] },
+        overrides,
+        ...options,
+      }),
+    ).rejects.toThrow("`padding` and `background` are only for SVG, the source is PNG.");
+  }
+
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
