@@ -31,16 +31,17 @@ afterEach(() => {
   removeTempDir(dir);
 });
 
-test("generateIcon: from PNG directory, output is identical to the one generated with pngjs", async () => {
+test("generateIcon: from PNG directory, output is not changed", async () => {
   const results = await generateIcon(SAMPLE_DIR, dir, { report: false });
   expect(results.map((result) => path.basename(result)).sort()).toEqual(DEFAULT_FILE_NAMES);
   expect(fs.readdirSync(dir).sort()).toEqual(DEFAULT_FILE_NAMES);
 
-  // The hashes were recorded from the output of the previous implementation (pngjs 7.0.0)
+  // The pixels are identical to the ones decoded with the previous implementation (pngjs 7.0.0).
+  // The hashes of ICO were updated when the AND mask was added.
   const hashes = {
     "app.icns": "166f7a914a1b1aa06cf170552eebddde780891ed592a26520a9207ad90530dde",
-    "app.ico": "915b2f1a34e984d6c96bc0bfdb23fc6e9809de9e771c8af08ed934867e4e1d9c",
-    "favicon.ico": "c2c23fd6ce0755a9e154d308d5d82d97223d690be3d637acd6ec6a0a11e18c19",
+    "app.ico": "ead7ce60d592d83e59dab16166e3fd420aafaba7fadd828808c715729b7f8484",
+    "favicon.ico": "970c07f9273e7a4067b04d1f0c221a5ba6b205c21e55f7df1ac3fc8f027010b8",
   };
   for (const [name, hash] of Object.entries(hashes)) {
     expect(sha256(fs.readFileSync(path.join(dir, name)))).toBe(hash);

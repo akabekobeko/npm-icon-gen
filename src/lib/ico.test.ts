@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import generateICO, { REQUIRED_IMAGE_SIZES } from "./ico.js";
 import Logger from "./logger.js";
@@ -48,7 +49,34 @@ const toDIB = (rgba: Buffer, size: number): Buffer => {
   return dib;
 };
 
-test("generateICO: file structure and pixels", async () => {
+/**
+ * Create the AND mask (1 bit per pixel, Bottom/Left origin, rows padded to 32bit) from RGBA pixels.
+ * This is intentionally written independently of the implementation under test.
+ * @param rgba - RGBA pixels.
+ * @param size - Width and height of the image.
+ * @returns AND mask, the bit of a fully transparent pixel is `1`.
+ */
+const toMask = (rgba: Buffer, size: number): Buffer => {
+  const rows: Buffer[] = [];
+  for (let y = size - 1; 0 <= y; --y) {
+    let bits = "";
+    for (let x = 0; x < size; ++x) {
+      bits += rgba[(y * size + x) * 4 + 3] === 0 ? "1" : "0";
+    }
+
+    bits = bits.padEnd(Math.ceil(size / 32) * 32, "0");
+    const row = Buffer.alloc(bits.length / 8);
+    for (let i = 0; i < row.length; ++i) {
+      row[i] = Number.parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+    }
+
+    rows.push(row);
+  }
+
+  return Buffer.concat(rows);
+};
+
+test("generateICO: file structure, pixels and mask", async () => {
   const filePath = await generateICO(sampleImages(REQUIRED_IMAGE_SIZES), dir, new Logger(), {});
   expect(filePath).toBe(path.join(dir, "app.ico"));
 
@@ -63,6 +91,7 @@ test("generateICO: file structure and pixels", async () => {
   let expectedOffset = FILE_HEADER_SIZE + DIRECTORY_SIZE * count;
   for (const [index, size] of REQUIRED_IMAGE_SIZES.entries()) {
     const pixelsSize = size * size * 4;
+    const maskSize = Math.ceil(size / 32) * 4 * size;
 
     // Directory entry, 256px is stored as `0`
     const entry = FILE_HEADER_SIZE + DIRECTORY_SIZE * index;
@@ -72,10 +101,10 @@ test("generateICO: file structure and pixels", async () => {
     expect(ico.readUInt8(entry + 3)).toBe(0);
     expect(ico.readUInt16LE(entry + 4)).toBe(1);
     expect(ico.readUInt16LE(entry + 6)).toBe(32);
-    expect(ico.readUInt32LE(entry + 8)).toBe(BITMAPINFOHEADER_SIZE + pixelsSize);
+    expect(ico.readUInt32LE(entry + 8)).toBe(BITMAPINFOHEADER_SIZE + pixelsSize + maskSize);
     expect(ico.readUInt32LE(entry + 12)).toBe(expectedOffset);
 
-    // BITMAPINFOHEADER, the height is doubled for the ICO format
+    // BITMAPINFOHEADER, the height is doubled for the ICO format (pixels + mask)
     const header = expectedOffset;
     expect(ico.readUInt32LE(header)).toBe(BITMAPINFOHEADER_SIZE);
     expect(ico.readInt32LE(header + 4)).toBe(size);
@@ -83,7 +112,7 @@ test("generateICO: file structure and pixels", async () => {
     expect(ico.readUInt16LE(header + 12)).toBe(1);
     expect(ico.readUInt16LE(header + 14)).toBe(32);
     expect(ico.readUInt32LE(header + 16)).toBe(0);
-    expect(ico.readUInt32LE(header + 20)).toBe(pixelsSize);
+    expect(ico.readUInt32LE(header + 20)).toBe(pixelsSize + maskSize);
 
     // Pixels
     const begin = header + BITMAPINFOHEADER_SIZE;
@@ -92,18 +121,64 @@ test("generateICO: file structure and pixels", async () => {
     expect(png.height).toBe(size);
     expect(ico.subarray(begin, begin + pixelsSize).equals(toDIB(png.data, size))).toBe(true);
 
-    expectedOffset = begin + pixelsSize;
+    // AND mask follows the pixels, the sample images have both transparent and opaque pixels
+    const maskBegin = begin + pixelsSize;
+    const mask = ico.subarray(maskBegin, maskBegin + maskSize);
+    expect(mask.equals(toMask(png.data, size))).toBe(true);
+    expect(mask.some((value) => value !== 0)).toBe(true);
+    expect(mask.some((value) => value !== 0xff)).toBe(true);
+
+    expectedOffset = maskBegin + maskSize;
   }
 
   // No trailing data
   expect(ico.length).toBe(expectedOffset);
 });
 
-test("generateICO: output is identical to the one generated with pngjs", async () => {
-  // The hash was recorded from the output of the previous implementation (pngjs 7.0.0)
+test("generateICO: AND mask is created from the alpha channel", async () => {
+  // 9x2, the width is neither a multiple of 8 nor 32 to verify the bit order and the padding
+  const width = 9;
+  const height = 2;
+  const alphas = [
+    [0, 255, 255, 255, 255, 255, 255, 0, 0],
+    [255, 1, 0, 255, 255, 255, 255, 255, 255],
+  ];
+  const data = Buffer.alloc(width * height * 4, 0xff);
+  for (const [y, row] of alphas.entries()) {
+    for (const [x, alpha] of row.entries()) {
+      data[(y * width + x) * 4 + 3] = alpha;
+    }
+  }
+
+  const src = path.join(dir, "9.png");
+  await sharp(data, { raw: { width, height, channels: 4 } })
+    .png()
+    .toFile(src);
+
+  const filePath = await generateICO([{ size: 9, filePath: src }], dir, new Logger(), {
+    sizes: [9],
+  });
+  const ico = fs.readFileSync(filePath);
+  const pixelsSize = width * height * 4;
+  const maskSize = 4 * height;
+  const begin = FILE_HEADER_SIZE + DIRECTORY_SIZE + BITMAPINFOHEADER_SIZE;
+
+  expect(ico.readUInt32LE(FILE_HEADER_SIZE + 8)).toBe(
+    BITMAPINFOHEADER_SIZE + pixelsSize + maskSize,
+  );
+  expect(ico.length).toBe(begin + pixelsSize + maskSize);
+
+  // Bottom row first, MSB is the leftmost pixel, only the alpha `0` is transparent (`1`)
+  expect([...ico.subarray(begin + pixelsSize)]).toEqual([
+    0b00100000, 0b00000000, 0, 0, 0b10000001, 0b10000000, 0, 0,
+  ]);
+});
+
+test("generateICO: output is not changed", async () => {
+  // The pixels are identical to the ones decoded with the previous implementation (pngjs 7.0.0)
   const filePath = await generateICO(sampleImages(REQUIRED_IMAGE_SIZES), dir, new Logger(), {});
   expect(sha256(fs.readFileSync(filePath))).toBe(
-    "915b2f1a34e984d6c96bc0bfdb23fc6e9809de9e771c8af08ed934867e4e1d9c",
+    "ead7ce60d592d83e59dab16166e3fd420aafaba7fadd828808c715729b7f8484",
   );
 });
 
