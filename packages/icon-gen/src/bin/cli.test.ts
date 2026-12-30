@@ -181,3 +181,13 @@ test("--padding, --background", () => {
     background: "#fff",
   });
 });
+
+test("--hash", () => {
+  const options = parseArgv(["", "", "-i", "sample.svg", "--favicon", "--hash"]);
+  expect(options.icon).toStrictEqual({ report: false, favicon: {}, hash: true });
+});
+
+test("--hash: not specified", () => {
+  const options = parseArgv(["", "", "-i", "sample.svg", "--favicon"]);
+  expect(options.icon.hash).toBeUndefined();
+});

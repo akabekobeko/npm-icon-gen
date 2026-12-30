@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import util from "node:util";
 import type Logger from "./logger.js";
+import { writeOutputFile } from "./output.js";
 import { filterImagesBySizes, type ImageInfo, type ImageSource, readPNG } from "./png.js";
 import { packICNS } from "./rle.js";
 
@@ -29,6 +30,8 @@ export type ICNSOptions = {
   name?: string;
   /** Structure of an image sizes. */
   sizes?: number[];
+  /** `true` to add the hash of the content to the name of an output file. */
+  hash?: boolean;
 };
 
 /**
@@ -269,33 +272,17 @@ const createFileBody = async (images: ImageInfo[]): Promise<Buffer> => {
 };
 
 /**
- * Create an ICNS file.
+ * Create the binary of an ICNS file.
  * @param images - Information of the image files.
- * @param filePath - The path of the output destination file.
- * @returns Asynchronous task.
+ * @returns Binary of the file.
  */
-const createIconFile = async (images: ImageInfo[], filePath: string): Promise<void> => {
-  // Write images on memory buffer
+const createIconFile = async (images: ImageInfo[]): Promise<Buffer> => {
   const body = await createFileBody(images);
   if (body.length === 0) {
     throw new Error("Failed to create the body of the file. The size is `0`.");
   }
 
-  // Write file header and body
-  return new Promise((resolve, reject) => {
-    const stream = fs.createWriteStream(filePath);
-    // https://stackoverflow.com/questions/12906694/fs-createwritestream-does-not-immediately-create-file
-    stream.on("ready", () => {
-      stream.write(createFileHeader(body.length + HEADER_SIZE), "binary");
-      stream.write(body, "binary");
-      stream.end();
-    });
-
-    stream.on("error", (err) => reject(err));
-
-    // https://stackoverflow.com/questions/46752428/do-i-need-await-fs-createwritestream-in-pipe-method-in-node
-    stream.on("finish", () => resolve());
-  });
+  return Buffer.concat([createFileHeader(body.length + HEADER_SIZE), body]);
 };
 
 /**
@@ -341,15 +328,8 @@ const generateICNS = async (
     sizes: options.sizes && 0 < options.sizes.length ? options.sizes : REQUIRED_IMAGE_SIZES,
   };
 
-  const dest = path.join(dir, opt.name + FILE_EXTENSION);
-  try {
-    const targets = filterImagesBySizes(images, opt.sizes);
-    await createIconFile(targets, dest);
-  } catch (err) {
-    // The file may not exist yet when reading the PNG files fails
-    fs.rmSync(dest, { force: true });
-    throw err;
-  }
+  const data = await createIconFile(filterImagesBySizes(images, opt.sizes));
+  const dest = await writeOutputFile(dir, opt.name, FILE_EXTENSION, data, options.hash);
 
   logger.log(`  Create: ${dest}`);
   return dest;

@@ -77,6 +77,10 @@ const parseIconOptions = (opts: OptionValues): ICONOptions => {
     results.background = opts.background;
   }
 
+  if (opts.hash) {
+    results.hash = true;
+  }
+
   // Generate all with default settings
   if (!(results.ico || results.icns || results.favicon)) {
     results.ico = {};
@@ -167,6 +171,10 @@ export const parseArgv = (argv: string[]): CLIOptions => {
       "--background <Color>",
       'Background color in the CSS format, e.g. "#fff", the image becomes opaque (SVG only)',
     )
+    .option(
+      "--hash",
+      'Add the hash of the content to the names of the output files, e.g. "favicon.1a2b3c4d.ico"',
+    )
     .option("--no-favicon-png", "Do not output the Favicon PNG files")
     .option("--no-favicon-ico", "Do not output the Favicon ICO file (favicon.ico)")
     .version(readVersion(), "-v, --version");
@@ -183,6 +191,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
   $ icon-gen -i sample.svg -o ./dist --ico --icns --override small.svg:16,24,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name maskable- --favicon-png-sizes 192,512 --no-favicon-ico --padding 0.1 --background "#fff"
+  $ icon-gen -i sample.svg -o ./dist --favicon --hash -r
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen`);

@@ -164,6 +164,25 @@ await icongen("./sample.svg", "./icons", {
 });
 ```
 
+### Hash
+
+The hash of the content can be added to the names of the output files, e.g. to deliver the Favicon files as immutable (`Cache-Control: immutable`).
+
+```js
+import icongen from "icon-gen";
+
+// e.g. favicon-32.1a2b3c4d.png, favicon.5e6f7a8b.ico
+const results = await icongen("./sample.svg", "./icons", {
+  favicon: { pngSizes: [32] },
+  hash: true,
+});
+```
+
+- The name is `<Name>.<Hash>.<Extension>`. The hash is the first 8 characters of SHA-256 of the file in hexadecimal, so the name changes only when the content changes. It is for the cache busting, not for the security.
+- It is applied to all the icons to output (ICO, ICNS and Favicon). The ICO file of Favicon is also renamed, so refer to it with `<link rel="icon">` because the browsers request `/favicon.ico` by default.
+- Get the names from the paths returned by `icongen`, or from the report (`-r`) of the CLI.
+- The files of the previous hashes are not removed. Clean the output directory if necessary.
+
 ## Node API
 
 ### icongen
@@ -230,6 +249,7 @@ const options = {
 | overrides  | `Object[]` | Render the images of the specific sizes from another SVG. see: _Overrides_.                                          |
 | padding    | `Number`   | Padding of an each side as a ratio of the image size, `0` or more and less than `0.5`. Default is `0`. For SVG only. |
 | background | `String`   | Background color in the CSS format. The image becomes opaque. Default is transparent. For SVG only.                  |
+| hash       | `Boolean`  | Add the hash of the content to the names of the output files. Default is `false`. see: _Hash_.                       |
 
 _`ico`, `icns`_
 
@@ -295,6 +315,7 @@ Options:
   --override <Path:Sizes>      Render the images of the sizes from another SVG file, can be specified more than once
   --padding <Ratio>            Padding of an each side as a ratio of the image size, 0 or more and less than 0.5 (SVG only)
   --background <Color>         Background color in the CSS format, e.g. "#fff", the image becomes opaque (SVG only)
+  --hash                       Add the hash of the content to the names of the output files, e.g. "favicon.1a2b3c4d.ico"
   --no-favicon-png             Do not output the Favicon PNG files
   --no-favicon-ico             Do not output the Favicon ICO file (favicon.ico)
   -v, --version                output the version number
@@ -310,6 +331,7 @@ Examples:
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-png-sizes 16,48,128 --no-favicon-ico
   $ icon-gen -i sample.svg -o ./dist --ico --icns --override small.svg:16,24,32
   $ icon-gen -i sample.svg -o ./dist --favicon --favicon-name maskable- --favicon-png-sizes 192,512 --no-favicon-ico --padding 0.1 --background "#fff"
+  $ icon-gen -i sample.svg -o ./dist --favicon --hash -r
 
 See also:
   https://github.com/akabekobeko/npm-icon-gen

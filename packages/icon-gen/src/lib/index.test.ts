@@ -841,3 +841,61 @@ test("generateIcon: padding and background are rejected if no override is render
 
   expect(fs.readdirSync(dir)).toEqual([]);
 });
+
+test("generateIcon: hash, hash of the content is added to the names of all the files", async () => {
+  const results = await generateIcon(SAMPLE_DIR, dir, { report: false, hash: true });
+  const names = results.map((result) => path.basename(result)).sort();
+  expect(fs.readdirSync(dir).sort()).toEqual(names);
+
+  // The names without the hash are the same as the default ones
+  expect(names.map((name) => name.replace(/\.[0-9a-f]{8}(\.\w+)$/, "$1")).sort()).toEqual(
+    DEFAULT_FILE_NAMES,
+  );
+
+  for (const name of names) {
+    const hash = /^[\w-]+\.([0-9a-f]{8})\.\w+$/.exec(name)?.[1];
+    expect(hash).toBe(sha256(fs.readFileSync(path.join(dir, name))).slice(0, 8));
+  }
+});
+
+test("generateIcon: hash, content is the same as the one without hash", async () => {
+  const hashedDir = path.join(dir, "hashed");
+  fs.mkdirSync(hashedDir);
+
+  const options: ICONOptions = { report: false, ico: {}, favicon: { pngSizes: [32] } };
+  const svg = path.join(SAMPLE_DIR, "sample.svg");
+  const plain = await generateIcon(svg, dir, { ...options });
+  const hashed = await generateIcon(svg, hashedDir, { ...options, hash: true });
+
+  expect(hashed.length).toBe(plain.length);
+  for (const [index, file] of plain.entries()) {
+    const data = fs.readFileSync(file);
+    expect(fs.readFileSync(hashed[index] as string).equals(data)).toBe(true);
+
+    const { name, ext } = path.parse(file);
+    expect(path.basename(hashed[index] as string)).toBe(
+      `${name}.${sha256(data).slice(0, 8)}${ext}`,
+    );
+  }
+});
+
+test("generateIcon: hash, names are not changed unless the content is changed", async () => {
+  const options: ICONOptions = { report: false, ico: {}, hash: true };
+  const svg = path.join(SAMPLE_DIR, "sample.svg");
+  const first = await generateIcon(svg, dir, { ...options });
+  const second = await generateIcon(svg, dir, { ...options });
+  expect(second).toEqual(first);
+  expect(fs.readdirSync(dir).length).toBe(1);
+
+  // The file of the previous hash is not removed
+  const changed = await generateIcon(svg, dir, { ...options, padding: 0.1 });
+  expect(changed).not.toEqual(first);
+  expect(fs.readdirSync(dir).length).toBe(2);
+});
+
+test("generateIcon: hash must be a boolean", async () => {
+  await expect(
+    generateIcon(SAMPLE_DIR, dir, { report: false, hash: "false" as unknown as boolean }),
+  ).rejects.toThrow("`hash` must be a boolean.");
+  expect(fs.readdirSync(dir)).toEqual([]);
+});

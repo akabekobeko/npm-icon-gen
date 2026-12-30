@@ -83,6 +83,14 @@ export type ICONOptions = {
    */
   overrides?: IconOverride[];
 
+  /**
+   * `true` to add the hash of the content to the names of all the output files,
+   * e.g. `favicon-32.1a2b3c4d.png` and `favicon.1a2b3c4d.ico`. Default is `false`.
+   * The name changes only when the content changes, so the files can be delivered as immutable.
+   * The files of the previous hashes are not removed.
+   */
+  hash?: boolean;
+
   /** `true` to display the processing status of the tool to `stdout`. */
   report: boolean;
 };
@@ -169,17 +177,18 @@ const generate = async (
   const dir = path.resolve(dest);
   fs.mkdirSync(dir, { recursive: true });
 
+  const { hash } = options;
   const results: string[] = [];
   if (options.icns) {
-    results.push(await generateICNS(images, dir, logger, options.icns));
+    results.push(await generateICNS(images, dir, logger, { ...options.icns, hash }));
   }
 
   if (options.ico) {
-    results.push(await generateICO(images, dir, logger, options.ico));
+    results.push(await generateICO(images, dir, logger, { ...options.ico, hash }));
   }
 
   if (options.favicon) {
-    const files = await generateFavicon(images, dir, logger, options.favicon);
+    const files = await generateFavicon(images, dir, logger, { ...options.favicon, hash });
     for (const file of files) {
       results.push(file);
     }
@@ -470,6 +479,10 @@ const generateIcon = async (
   const logger = new Logger(options.report);
   const render: RenderOptions = { padding: options.padding, background: options.background };
   verifyRenderOptions(render);
+  if (!(options.hash === undefined || typeof options.hash === "boolean")) {
+    // A string such as "false" would enable it silently
+    throw new TypeError("`hash` must be a boolean.");
+  }
 
   const overrides = loadOverrides(options.overrides ?? [], render);
   const srcPath = typeof src === "string" ? path.resolve(src) : undefined;
