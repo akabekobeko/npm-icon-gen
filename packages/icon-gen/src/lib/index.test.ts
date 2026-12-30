@@ -523,3 +523,73 @@ test.each<[string, unknown, string]>([
   await expect(generateIcon(SAMPLE_DIR, dir, options)).rejects.toThrow(message);
   expect(fs.readdirSync(dir)).toEqual([]);
 });
+
+test("generateIcon: overrides, file must be a SVG", async () => {
+  // Unlike the source, a file is also restricted to SVG
+  const overrides = [{ src: path.join(SAMPLE_DIR, "16.png"), sizes: [16] }];
+  await expect(
+    generateIcon(SAMPLE_DIR, dir, { report: false, ico: { sizes: [16] }, overrides }),
+  ).rejects.toThrow("`src` of override [0] is not a SVG.");
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+test("generateIcon: overrides, all of them are verified even if the sizes are not required", async () => {
+  const png = fs.readFileSync(path.join(SAMPLE_DIR, "16.png"));
+  const overrides = [
+    { src: createSVG("#f00"), sizes: [16] },
+    { src: png, sizes: [999] },
+  ];
+  await expect(
+    generateIcon(SAMPLE_DIR, dir, { report: false, ico: { sizes: [16] }, overrides }),
+  ).rejects.toThrow("`src` of override [1] is not a SVG.");
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+test("generateIcon: overrides, file is read with the same path as the one checked", async () => {
+  // `link/../small.svg` is `real/small.svg` for the file system, but `small.svg` if the path is normalized
+  const dest = path.join(dir, "dest");
+  fs.mkdirSync(dest);
+  fs.mkdirSync(path.join(dir, "real", "sub"), { recursive: true });
+  fs.symlinkSync(path.join(dir, "real", "sub"), path.join(dir, "link"), "dir");
+  fs.writeFileSync(path.join(dir, "real", "small.svg"), createSVG("#f00"));
+  fs.writeFileSync(path.join(dir, "small.svg"), createSVG("#00f"));
+
+  const overrides = [{ src: `${path.join(dir, "link")}/../small.svg`, sizes: [16] }];
+  await generateIcon(createSVG("#00f"), dest, { report: false, ico: { sizes: [16] }, overrides });
+  expect(readICOColors(path.join(dest, "app.ico"))).toEqual([RED]);
+});
+
+test.each<[string, (cwd: string) => string]>([
+  ["SVG file", () => "src.svg"],
+  ["PNG directory", () => "png"],
+])("generateIcon: relative paths are resolved at the call, source is %s", async (_name, src) => {
+  // The caller may change the current directory while the promise is pending
+  const cwd = process.cwd();
+  const work = fs.realpathSync(dir);
+  const other = path.join(work, "other");
+  for (const name of ["dest", "png", "other", "other/dest", "other/png"]) {
+    fs.mkdirSync(path.join(work, name));
+  }
+
+  fs.writeFileSync(path.join(work, "src.svg"), createSVG("#00f"));
+  fs.writeFileSync(path.join(work, "small.svg"), createSVG("#f00"));
+  fs.copyFileSync(path.join(SAMPLE_DIR, "32.png"), path.join(work, "png", "32.png"));
+
+  try {
+    process.chdir(work);
+    const promise = generateIcon(src(work), "dest", {
+      report: false,
+      ico: { sizes: [16, 32] },
+      overrides: [{ src: "small.svg", sizes: [16] }],
+    });
+    process.chdir(other);
+
+    expect(await promise).toEqual([path.join(work, "dest", "app.ico")]);
+  } finally {
+    process.chdir(cwd);
+  }
+
+  expect(fs.readdirSync(path.join(work, "dest"))).toEqual(["app.ico"]);
+  expect(fs.readdirSync(path.join(other, "dest"))).toEqual([]);
+  expect(readICOColors(path.join(work, "dest", "app.ico"))[0]).toEqual(RED);
+});
