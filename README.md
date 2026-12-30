@@ -43,16 +43,29 @@ The test fixtures of `icon-gen` are in `packages/icon-gen/tests/fixtures`. They 
 
 ## Release
 
-Only `icon-gen` is published to npm. Release notes are drafted automatically by [Release Drafter](https://github.com/release-drafter/release-drafter) every time a pull request is merged into `main`.
+Only `icon-gen` is published to npm. Release notes are drafted by [Release Drafter](https://github.com/release-drafter/release-drafter) from the merged pull requests.
 
-- Pull requests are labeled from the branch name prefix (`feat/`, `fix/`, `refactor/`, `docs/`, `chore/`) and grouped by that label in the release notes.
-- The next version is a patch update by default. Add the `release:minor` label to a pull request to make it a minor update.
-- A pull request with breaking changes must have the `release:major` label, which makes the next version a major update.
-- Pull requests that change only the examples are also included, because the repository has a single version.
+1. Create a pull request to `main`. It is labeled automatically by the branch name or the title, and the label decides the category of the release notes and the next version.
+1. Merge the pull request. The draft of the next release is created or updated in [Releases](https://github.com/akabekobeko/npm-icon-gen/releases).
+1. Review the draft, edit the notes if necessary (e.g. migration guide of breaking changes), and publish it. The tag `vX.Y.Z` is created.
+1. The `bump-version` workflow creates a pull request that updates `version` of `packages/icon-gen/package.json`. Merge it.
+1. Run `pnpm publish` in `packages/icon-gen`. `README.md` of that directory and `LICENSE` of the root directory are included in the package.
 
-1. Update `version` in `packages/icon-gen/package.json` to match the draft.
-2. Publish the draft in [Releases](https://github.com/akabekobeko/npm-icon-gen/releases). The tag is created at the same time.
-3. Run `pnpm publish` in `packages/icon-gen`. `README.md` of that directory and `LICENSE` of the root directory are included in the package.
+| Label                                | Branch / Title                              | Category                        | Version |
+| ------------------------------------ | ------------------------------------------- | ------------------------------- | ------- |
+| `breaking`                           | `feat!: xxxx`                               | 💥 Breaking Changes             | major   |
+| `feat`                               | `feat/xxxx`, `feat: xxxx`                   | 🚀 Features                     | minor   |
+| `fix`, `bug`                         | `fix/xxxx`, `fix: xxxx`                     | 🐛 Bug Fixes                    | patch   |
+| `docs`                               | `docs/xxxx`, `docs: xxxx`                   | 📝 Documentation                | patch   |
+| `chore`, `refactor`, `style`, `test` | `chore/xxxx`, `chore: xxxx`, ...            | 🧰 Maintenance                  | patch   |
+| `dependencies`                       | Added manually or by Dependabot             | ⬆️ Dependencies                 | patch   |
+| `skip-changelog`                     | Added to the pull request of `bump-version` | Excluded from the release notes | -       |
+
+- A pull request with breaking changes must have `!` after the type of the title (e.g. `feat!: xxxx`), which adds the `breaking` label.
+- The labels decided by the branch name or the title are kept in sync. When the title is changed, the labels that no longer match are removed, e.g. `breaking` by changing `feat!: xxxx` to `feat: xxxx`. They are also removed when added manually, so change the title instead. `bug`, `dependencies` and `skip-changelog` are not affected.
+- The tag is created before `version` is updated, so `package.json` at the tag has the previous version.
+- The pull request of `bump-version` is created with `GITHUB_TOKEN`, so the `test` workflow is not triggered by it.
+- Pull requests that change only the examples are also included, because the repository has a single version. Add `skip-changelog` to exclude one.
 
 ## ChangeLog
 
