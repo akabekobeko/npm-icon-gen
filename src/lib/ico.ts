@@ -74,6 +74,53 @@ const convertPNGtoDIB = (src: Buffer, width: number, height: number, bpp: number
 };
 
 /**
+ * Calculate the size of the AND mask.
+ * The mask is 1 bit per pixel, each row is padded to the 32bit boundary.
+ * @param width - The width of the image.
+ * @param height - The height of the image.
+ * @returns Size of the AND mask in bytes.
+ */
+const getMaskSize = (width: number, height: number) => Math.ceil(width / 32) * 4 * height;
+
+/**
+ * Create the AND mask (transparency mask) from the alpha channel of a PNG.
+ * `biHeight` of the ICO is doubled to declare that the mask follows the color data, therefore the mask is required.
+ * Without it, the reader takes the following data as the mask and the transparency is corrupted
+ * in applications that refer to the mask.
+ * The mask is 1 bit per pixel and `1` is transparent, the coordinate structure is the Bottom/Left to Top/Right.
+ * @param src - Target image in 8bit RGBA.
+ * @param width - The width of the image.
+ * @param height - The height of the image.
+ * @returns AND mask.
+ * @see https://devblogs.microsoft.com/oldnewthing/20101021-00/?p=12483
+ */
+const createMask = (src: Buffer, width: number, height: number) => {
+  const stride = Math.ceil(width / 32) * 4;
+  const dest = Buffer.alloc(stride * height);
+
+  for (let y = 0; y < height; ++y) {
+    const row = (height - 1 - y) * stride;
+    for (let x = 0; x < width; ++x) {
+      const alpha = src[(y * width + x) * BPP_ALPHA + 3];
+      if (alpha === 0) {
+        const pos = row + (x >> 3);
+        dest[pos] = (dest[pos] ?? 0) | (0x80 >> (x & 7));
+      }
+    }
+  }
+
+  return dest;
+};
+
+/**
+ * Calculate the size of the image data in the ICO file.
+ * @param png - PNG image.
+ * @returns Total size of the `BITMAPINFOHEADER`, the color data (XOR mask) and the AND mask in bytes.
+ */
+const getImageSize = (png: RawImage) =>
+  BITMAPINFOHEADER_SIZE + png.data.length + getMaskSize(png.width, png.height);
+
+/**
  * Create the `BITMAPINFOHEADER`.
  * @param png - PNG image.
  * @param compression - Compression mode
@@ -88,7 +135,7 @@ const createBitmapInfoHeader = (png: RawImage, compression: number) => {
   b.writeUInt16LE(1, 12); // 2 WORD  biPlanes
   b.writeUInt16LE(BPP_ALPHA * 8, 14); // 2 WORD  biBitCount
   b.writeUInt32LE(compression, 16); // 4 DWORD biCompression
-  b.writeUInt32LE(png.data.length, 20); // 4 DWORD biSizeImage
+  b.writeUInt32LE(png.data.length + getMaskSize(png.width, png.height), 20); // 4 DWORD biSizeImage
   b.writeInt32LE(0, 24); // 4 LONG  biXPelsPerMeter
   b.writeInt32LE(0, 28); // 4 LONG  biYPelsPerMeter
   b.writeUInt32LE(0, 32); // 4 DWORD biClrUsed
@@ -107,7 +154,7 @@ const createBitmapInfoHeader = (png: RawImage, compression: number) => {
  */
 const createDirectory = (png: RawImage, offset: number) => {
   const b = Buffer.alloc(ICO_DIRECTORY_SIZE);
-  const size = png.data.length + BITMAPINFOHEADER_SIZE;
+  const size = getImageSize(png);
   const width = 256 <= png.width ? 0 : png.width;
   const height = 256 <= png.height ? 0 : png.height;
   const bpp = BPP_ALPHA * 8;
@@ -160,7 +207,7 @@ const writeDirectories = (pngs: RawImage[], stream: fs.WriteStream) => {
   for (const png of pngs) {
     const directory = createDirectory(png, offset);
     stream.write(directory, "binary");
-    offset += png.data.length + BITMAPINFOHEADER_SIZE;
+    offset += getImageSize(png);
   }
 };
 
@@ -176,6 +223,9 @@ const writePNGs = (pngs: RawImage[], stream: fs.WriteStream) => {
 
     const dib = convertPNGtoDIB(png.data, png.width, png.height, BPP_ALPHA);
     stream.write(dib, "binary");
+
+    const mask = createMask(png.data, png.width, png.height);
+    stream.write(mask, "binary");
   }
 };
 
